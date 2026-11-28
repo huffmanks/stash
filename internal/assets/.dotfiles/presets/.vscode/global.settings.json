@@ -1,32 +1,12 @@
 {
-  "terminal.integrated.defaultProfile.osx": "zsh",
-  "terminal.integrated.defaultProfile.windows": "Git Bash",
-  "terminal.integrated.inheritEnv": true,
-  "terminal.integrated.profiles.osx": {
-    "zsh": {
-      "args": ["-l"],
-      "path": "/bin/zsh"
-    }
-  },
-  "terminal.integrated.profiles.windows": {
-    "Command Prompt": {
-      "args": [],
-      "icon": "terminal-cmd",
-      "path": ["${env:windir}\\Sysnative\\cmd.exe", "${env:windir}\\System32\\cmd.exe"]
-    },
-    "GitBash": {
-      "icon": "terminal-bash",
-      "path": ["C:\\Program Files\\Git\\bin\\bash.exe"],
-      "source": "Git Bash"
-    }
-  },
   "[astro]": {
     "editor.defaultFormatter": "astro-build.astro-vscode"
   },
   "autopep8.args": ["--max-line-length", "120", "--experimental"],
-  "biome.requireConfiguration": true,
-  "biome.suggestInstallingGlobally": false,
   "chat.viewSessions.orientation": "stacked",
+  "chat.agentHost.byokModels.enabled": true,
+  "chat.inlineChat.agentHost.enabled": true,
+  "chat.terminal.agentHost.enabled": true,
   "css.lint.unknownAtRules": "ignore",
   "diffEditor.wordWrap": "on",
   "docker.extension.enableComposeLanguageServer": false,
@@ -64,10 +44,6 @@
   "explorer.compactFolders": false,
   "extensions.autoUpdate": "off",
   "extensions.ignoreRecommendations": true,
-  "extensionUpdateDelay.delayHours": 72,
-  "extensionUpdateDelay.checkIntervalHours": 24,
-  "extensionUpdateDelay.disableBuiltInAutoUpdate": true,
-  "extensionUpdateDelay.excludeExtensions": ["huffmanks.palette-paste-ext"],
   "files.associations": {
     "*.astro": "astro",
     "*.css": "tailwindcss",
@@ -108,8 +84,9 @@
   "js/ts.preferences.includePackageJsonAutoImports": "auto",
   "js/ts.suggest.autoImports": true,
   "js/ts.updateImportsOnFileMove.enabled": "always",
-  "[typescriptreact]": {
-    "editor.defaultFormatter": "esbenp.prettier-vscode"
+  "json.schemaDownload.trustedDomains": {
+    "https://schema.tauri.app": true,
+    "https://ui.shadcn.com/schema.json": true
   },
   "liveServer.settings.donotShowInfoMsg": true,
   "liveServer.settings.donotVerifyTags": true,
@@ -117,7 +94,7 @@
   "[mdx]": {
     "editor.defaultFormatter": "esbenp.prettier-vscode"
   },
-  "palettePaste.defaultDateFormat": "ISO",
+  "palettePaste.defaultDateFormat": "Compact",
   "prettier.arrowParens": "always",
   "prettier.bracketSameLine": true,
   "prettier.jsxSingleQuote": false,
@@ -134,10 +111,39 @@
   "reactSnippets.settings.prettierEnabled": true,
   "redhat.telemetry.enabled": false,
   "settingsSync.ignoredExtensions": ["ms-vscode-remote.remote-wsl"],
+  "settingsSync.ignoredSettings": ["window.customTitleBarVisibility", "window.titleBarStyle"],
   "[svg]": {
     "editor.defaultFormatter": "jock.svg"
   },
+  "svelte.enable-ts-plugin": true,
   "tailwindCSS.experimental.classRegex": ["class:\\s*?[\"'`]([^\"'`]*).*?,", "className:\\s*?[\"'`]([^\"'`]*).*?,"],
+  "terminal.integrated.defaultProfile.osx": "zsh",
+  "terminal.integrated.defaultProfile.windows": "Git Bash",
+  "terminal.integrated.env.osx": {
+    "PATH": ""
+  },
+  "terminal.integrated.inheritEnv": true,
+  "terminal.integrated.initialHint": false,
+  "terminal.integrated.profiles.osx": {
+    "zsh": {
+      "path": "/bin/zsh"
+    }
+  },
+  "terminal.integrated.profiles.windows": {
+    "Command Prompt": {
+      "args": [],
+      "icon": "terminal-cmd",
+      "path": ["${env:windir}\\Sysnative\\cmd.exe", "${env:windir}\\System32\\cmd.exe"]
+    },
+    "Git Bash": {
+      "icon": "terminal-bash",
+      "path": ["C:\\Program Files\\Git\\bin\\bash.exe"],
+      "source": "Git Bash"
+    }
+  },
+  "[typescriptreact]": {
+    "editor.defaultFormatter": "esbenp.prettier-vscode"
+  },
   "update.mode": "manual",
   "workbench.colorTheme": "One Dark Pro Darker",
   "workbench.editor.enablePreview": true,
@@ -148,5 +154,6 @@
   "workbench.editorAssociations": {
     "*.plist": "default",
     "*.svg": "default"
-  }
+  },
+  "workbench.secondarySideBar.defaultVisibility": "hidden"
 }
