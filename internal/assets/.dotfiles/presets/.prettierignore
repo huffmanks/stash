@@ -1,20 +1,23 @@
-# 1. Packages & Lock Files
-# ----------------------------------------------------
+# ==============================
+# Packages & Lock Files
+# ==============================
 node_modules/
+bun.lockb
 package-lock.json
 pnpm-lock.yaml
 yarn.lock
-bun.lockb
 
-# 2. Generated & Auto-maintained Files
-# ----------------------------------------------------
-*.gen.*
+# ==============================
+# Generated Files
+# ==============================
 generated/
+*.gen.*
 *-env.d.ts
 
-# 3. Static Assets
-# ----------------------------------------------------
-public/
+# ==============================
+# Static Assets
+# ==============================
 assets/
 migrations/
+public/
 uploads/

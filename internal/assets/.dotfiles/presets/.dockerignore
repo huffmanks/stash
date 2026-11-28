@@ -1,108 +1,168 @@
-# 1. Source Control & OS Artifacts
-# ----------------------------------------------------
-.git
-.gitignore
-.gitmodules
+# ==============================
+# OS & System Files
+# ==============================
+.AppleDouble/
+.fseventsd/
+.Spotlight-V100/
+.Trashes/
+lost+found/
+._*
 .DS_Store
-.vscode/
-.idea/
-*.swp
-*.bak
-*.tmp
-tmp/
-README.md
-todo.md
+.LSOverride
+.nfs*
+.VolumeIcon.icns
+desktop.ini
+ehthumbs.db
+Thumbs.db
 
-# 2. Build Artifacts, Compiled Code & Output Directories
-# ----------------------------------------------------
-node_modules/
+# ==============================
+# Dependencies & Package Managers
+# ==============================
+.mypy_cache/
 .pnpm-store/
-bun.lockb
-
-# General/Shared Build Artifacts
-out/
-dist/
-build/
-*.log
-npm-debug.log
-yarn-error.log
-*.pyc
-__pycache__/
+.ruff_cache/
 .venv/
+node_modules/
 venv/
-bin/
-obj/
+__pycache__/
+*.py[cod]
+*.pyd
+*.pyo
 
-# Framework-Specific Build Artifacts
-.next/
-.svelte-kit/
-.solid/
+# ==============================
+# Build Outputs & Frameworks
+# ==============================
 .astro/
-.nuxt/
-.tanstack/
-*.gen.*
-*.tsbuildinfo
-*-env.d.ts
-
-# 3. Security & Sensitive Files
-# ----------------------------------------------------
-# Environment Variables
-example*.env*
-.env*example*
-.npmrc
-.yarnrc
-.pnpmrc
-
-# Keys & Certificates
-*.pem
-*.key
-*.crt
-*.pfx
-*.jks
-*.p12
-id_rsa
-
-# 4. Local Development, Cache & Database Files
-# ----------------------------------------------------
-uploads/
+.bun/
 .cache/
+.next/
+.nuxt/
+.output/
+.output_static/
+.solid/
+.tanstack/
+.turbo/
+.vercel/
+build/
+dist/
+out/
+output/
+tmp/
+uploads/
+*.tsbuildinfo
 
-# Database Files
-*.sqlite3
-*.sqlite
-*.db
-*.sdb
-.drizzle/
-prisma/migrations/
-prisma/dev.db
+# ==============================
+# Code Analysis
+# ==============================
+.fallow/
+*output.txt
+*output.xml
 
-# 5. Configuration & Tooling Files
-# ----------------------------------------------------
-# Linters, Formatters, & Code Quality
+# ==============================
+# Docs & Config Files
+# ==============================
+.cursor/
+.git/
+.idea/
+.vscode/
+.biomeignore
+.dockerignore
 .editorconfig
 .eslint*
-eslint.config.*
-.prettierrc*
-prettier.config.*
-.biomeignore
+.gitmodules
 biome.json
-
-# Test Runners
+Dockerfile*
 jest.config.*
+README.md
+todo.md
 vitest.config.*
-
-# 6. System, Package & Docker Files
-# ----------------------------------------------------
-# System Specifics (often included in Homebrew/APT environments)
-/var/
-/etc/
-/usr/
-*.deb
-*.rpm
-*.dmg
-
-# Docker
-Dockerfile
-*compose*.yml
 *compose*.yaml
-.dockerignore
+*compose*.yml
+*prettier*
+
+# ==============================
+# Environment & Secrets
+# ==============================
+.env.example*
+.example.env*
+example.env*
+*.asc
+*.cer
+*.crt
+*.csr
+*.der
+*.gpg
+*.jks
+*.kdbx
+*.key
+*.keystore
+*.ovpn
+*.p12
+*.p8
+*.pem
+*.pfx
+*.ppk
+*.secrets
+*.tfstate
+*.tfstate.*
+*.tfvars
+*.tfvars.json
+credentials.json
+id_dsa
+id_ecdsa
+id_ed25519
+id_rsa
+service-account*.json
+
+# ==============================
+# Database Files
+# ==============================
+*.db
+*.db-journal
+*.db-shm
+*.db-wal
+*.sqlite*
+
+# ==============================
+# Logs & Tests
+# ==============================
+.nyc_output/
+.pytest_cache/
+coverage/
+*.log
+*.out
+*.pid
+*.pid.lock
+*.seed
+*.test
+.pnpm-debug.log*
+junit.xml
+npm-debug.log*
+pnpm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+
+# ==============================
+# Editor & Patch Artifacts
+# ==============================
+*.bak
+*.orig
+*.rej
+*.swn
+*.swo
+*.swp
+*.tmp
+
+# ==============================
+# Archives & Installers
+# ==============================
+*.7z
+*.aab
+*.apk
+*.deb
+*.dmg
+*.exe
+*.rpm
+*.tar.gz
+*.tgz
+*.zip

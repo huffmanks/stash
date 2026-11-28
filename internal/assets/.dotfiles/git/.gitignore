@@ -1,118 +1,148 @@
 # ==============================
-# OS / System Files
+# OS & System Files
 # ==============================
-.DS_Store
-.DS_Store?
+.AppleDouble/
+.fseventsd/
+.Spotlight-V100/
+.Trashes/
+lost+found/
 ._*
-.Spotlight-V100
-.Trashes
+.DS_Store
+.LSOverride
+.nfs*
+.VolumeIcon.icns
 desktop.ini
 ehthumbs.db
 Thumbs.db
 
 # ==============================
-# macOS Metadata
+# Dependencies & Package Managers
 # ==============================
-.AppleDouble
-.LSOverride
-.fseventsd
-.VolumeIcon.icns
+.mypy_cache/
+.pnpm-store/
+.ruff_cache/
+.venv/
+node_modules/
+venv/
+__pycache__/
+*.py[cod]
+*.pyd
+*.pyo
 
 # ==============================
-# Linux / Unix Metadata
+# Build Outputs & Frameworks
 # ==============================
-.nfs*
-lost+found/
-
-# ==============================
-# Build / Dependency Directories
-# ==============================
-.astro
-.next
-.output
-.output_static
-.vercel
+.astro/
+.bun/
+.cache/
+.next/
+.nuxt/
+.output/
+.output_static/
+.solid/
+.tanstack/
+.turbo/
+.vercel/
 build/
 dist/
-node_modules/
 out/
 output/
 tmp/
-venv/
-__pycache__/
+uploads/
+*.tsbuildinfo
 
 # ==============================
-# Environment & Config Files
+# Code Analysis
+# ==============================
+.fallow/
+*output.txt
+*output.xml
+
+# ==============================
+# Environment & Secrets
 # ==============================
 .env
 .env.*
-.env.development
-.env.local
-.env.production
-.env.test
-.envrc
-!example*.env*
-!.env*example*
-.fallow/
-*-output.xml
-*-output.txt
+!.env.example*
+!.example.env*
+!example.env*
+*.asc
+*.cer
+*.crt
+*.csr
+*.der
+*.gpg
+*.jks
+*.kdbx
+*.key
+*.keystore
+*.ovpn
+*.p12
+*.p8
+*.pem
+*.pfx
+*.ppk
+*.secrets
+*.tfstate
+*.tfstate.*
+*.tfvars
+*.tfvars.json
+credentials.json
+id_dsa
+id_ecdsa
+id_ed25519
+id_rsa
+service-account*.json
 
 # ==============================
-# SQLite & Database Files
+# Database Files
 # ==============================
-**/*.db
-**/*.sqlite
-**/*.sqlite3
-**/*.db-journal
-**/*.db-wal
-**/*.db-shm
-**/*.sqlite-journal
-**/*.sqlite-wal
-**/*.sqlite-shm
+*.db
+*.db-journal
+*.db-shm
+*.db-wal
+*.sqlite*
 
 # ==============================
-# Logs & Debug
+# Logs & Tests
 # ==============================
+.nyc_output/
+.pytest_cache/
+coverage/
 *.log
+*.out
+*.pid
+*.pid.lock
+*.seed
+*.test
+.pnpm-debug.log*
+junit.xml
 npm-debug.log*
+pnpm-debug.log*
 yarn-debug.log*
 yarn-error.log*
-pnpm-debug.log*
-.pnpm-debug.log*
-*.pid
-*.seed
-*.pid.lock
 
 # ==============================
-# Python Cache / Virtualenv
+# Editor & Patch Artifacts
 # ==============================
-*.py[cod]
-*.pyo
-*.pyd
-__pycache__/
-.python-version
-
-# ==============================
-# IDE / Editor Settings
-# ==============================
-*.swp
-*.swo
-*.swn
 *.bak
+*.orig
+*.rej
+*.swn
+*.swo
+*.swp
 *.tmp
 
 # ==============================
-# Test Coverage / Reports
+# Archives & Installers
 # ==============================
-coverage/
-.nyc_output/
-pytest_cache/
-junit.xml
-
-# ==============================
-# Miscellaneous
-# ==============================
-*.tgz
-*.tar.gz
-*.zip
 *.7z
+*.aab
+*.apk
+*.deb
+*.dmg
+*.exe
+*.rpm
+*.tar.gz
+*.tgz
+*.zip
