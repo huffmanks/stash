@@ -61,6 +61,7 @@ func RunCmd(shellCmd string, dryRun bool, progress *tap.Progress) error {
 	}
 
 	if strings.Contains(shellCmd, "sudo") {
+		progress.Stop("Pausing for sudo authentication...", 0)
 		if err := PromptForSudo("❌ [ERROR]: sudo authentication failed.", true); err != nil {
 			return err
 		}
@@ -440,4 +441,23 @@ func GenerateSourceSnippet(pkgName string, pkg config.DynamicPackage, goos, pm s
 	}
 
 	return sb.String()
+}
+
+func FindStashBinaries() []string {
+	var found []string
+	seen := make(map[string]bool)
+	for _, dir := range filepath.SplitList(os.Getenv("PATH")) {
+		if dir == "" {
+			continue
+		}
+		candidate := filepath.Join(dir, "stash")
+		if seen[candidate] {
+			continue
+		}
+		if info, err := os.Stat(candidate); err == nil && !info.IsDir() {
+			seen[candidate] = true
+			found = append(found, candidate)
+		}
+	}
+	return found
 }

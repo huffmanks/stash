@@ -14,9 +14,7 @@ import (
 	"github.com/yarlson/tap"
 )
 
-func RunPrompts(dryRun bool, version string) (*config.Config, error) {
-	ctx := context.Background()
-
+func RunPrompts(ctx context.Context, dryRun bool, version string) (*config.Config, error) {
 	savedConf, _ := config.Load()
 	conf := &config.Config{}
 
@@ -31,6 +29,9 @@ func RunPrompts(dryRun bool, version string) (*config.Config, error) {
 
 	step := 1
 	for {
+		if ctx.Err() != nil {
+			return nil, ctx.Err()
+		}
 		switch step {
 		case 1:
 			var initialOp *string

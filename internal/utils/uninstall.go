@@ -4,7 +4,6 @@ import (
 	"context"
 	"fmt"
 	"os"
-	"os/exec"
 	"os/user"
 	"path/filepath"
 	"strings"
@@ -13,9 +12,7 @@ import (
 	"github.com/yarlson/tap"
 )
 
-func HandleUninstall(banner string) error {
-	ctx := context.Background()
-
+func HandleUninstall(ctx context.Context, banner string) error {
 	tap.Intro(banner)
 
 	var initialValue *string
@@ -44,18 +41,7 @@ func HandleUninstall(banner string) error {
 	}
 
 	configDir := filepath.Join(homeDir, ".config", "stash")
-	var candidatePaths []string
-
-	out, err := exec.Command("sh", "-c", "type -a -p stash || which -a stash").Output()
-	if err == nil {
-		lines := strings.Split(strings.TrimSpace(string(out)), "\n")
-		for _, line := range lines {
-			p := strings.TrimSpace(line)
-			if p != "" {
-				candidatePaths = append(candidatePaths, p)
-			}
-		}
-	}
+	candidatePaths := FindStashBinaries()
 
 	defaultLocalBin := filepath.Join(homeDir, ".local", "bin", "stash")
 	if len(candidatePaths) == 0 {

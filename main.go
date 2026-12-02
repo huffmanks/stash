@@ -1,9 +1,13 @@
 package main
 
 import (
+	"context"
 	"flag"
 	"fmt"
 	"os"
+	"os/exec"
+	"os/signal"
+	"syscall"
 
 	"github.com/huffmanks/stash/internal/config"
 	"github.com/huffmanks/stash/internal/setup"
@@ -12,13 +16,30 @@ import (
 )
 
 func main() {
-	if err := run(); err != nil {
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer stop()
+
+	defer restoreTerminal()
+
+	if err := run(ctx); err != nil {
+		restoreTerminal()
 		fmt.Fprintln(os.Stderr, "Error:", err)
 		os.Exit(1)
 	}
 }
 
-func run() error {
+func restoreTerminal() {
+	if _, err := os.Stdin.Stat(); err != nil {
+		return
+	}
+	cmd := exec.Command("stty", "sane")
+	cmd.Stdin = os.Stdin
+	cmd.Stdout = os.Stdout
+	cmd.Stderr = os.Stderr
+	_ = cmd.Run()
+}
+
+func run(ctx context.Context) error {
 
 	dryRun := flag.Bool("dry-run", false, "Run without making changes")
 	flag.BoolVar(dryRun, "d", false, "Run without making changes (shorthand)")
@@ -68,18 +89,18 @@ func run() error {
 		description := fmt.Sprintf("Current version: [%s]", utils.Style(config.Version, "bold", "green"))
 		banner := ui.DisplayBanner("Update", description)
 
-		return utils.HandleUpdate(banner, *force, latest)
+		return utils.HandleUpdate(ctx, banner, *force, latest)
 
 	case "uninstall":
 		title := fmt.Sprintf("Uninstalling stash: [%s]", utils.Style(config.Version, "bold", "green"))
 		banner := ui.DisplayBanner(title, utils.Style("This will remove the binary from your system.", "dim"))
-		return utils.HandleUninstall(banner)
+		return utils.HandleUninstall(ctx, banner)
 
 	case "help":
 		flag.Usage()
 
 	case "":
-		conf, err := ui.RunPrompts(*dryRun, config.Version)
+		conf, err := ui.RunPrompts(ctx, *dryRun, config.Version)
 		if err != nil {
 			return err
 		}

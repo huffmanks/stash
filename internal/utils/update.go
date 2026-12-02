@@ -18,9 +18,7 @@ import (
 	"github.com/yarlson/tap"
 )
 
-func HandleUpdate(banner string, force bool, latest string) error {
-	ctx := context.Background()
-
+func HandleUpdate(ctx context.Context, banner string, force bool, latest string) error {
 	tap.Intro(banner)
 
 	if !force {
@@ -163,27 +161,17 @@ func HandleUpdate(banner string, force bool, latest string) error {
 		}
 	}
 
-	if path, err := exec.LookPath("stash"); err == nil {
-		var legacyPaths []string
-
-		out, err := exec.Command("sh", "-c", "type -a -p stash || which -a stash").Output()
-		if err == nil {
-			lines := strings.Split(strings.TrimSpace(string(out)), "\n")
-			for _, line := range lines {
-				p := strings.TrimSpace(line)
-				if p != "" && p != execPath {
-					legacyPaths = append(legacyPaths, p)
-				}
-			}
-		} else if path != execPath {
-			legacyPaths = append(legacyPaths, path)
+	var legacyPaths []string
+	for _, p := range FindStashBinaries() {
+		if p != execPath {
+			legacyPaths = append(legacyPaths, p)
 		}
+	}
 
-		for _, legacyPath := range legacyPaths {
-			if _, err := os.Stat(legacyPath); err == nil {
-				if err := os.Remove(legacyPath); err != nil {
-					_ = exec.Command("sudo", "rm", "-f", legacyPath).Run()
-				}
+	for _, legacyPath := range legacyPaths {
+		if _, err := os.Stat(legacyPath); err == nil {
+			if err := os.Remove(legacyPath); err != nil {
+				_ = exec.Command("sudo", "rm", "-f", legacyPath).Run()
 			}
 		}
 	}
