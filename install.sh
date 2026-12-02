@@ -7,16 +7,21 @@ REPO="huffmanks/stash"
 APP_NAME="stash"
 FORCE_INSTALL=false
 
-for arg in "$@"; do
-  case $arg in
+while [ $# -gt 0 ]; do
+  case "$1" in
     -f|--force)
       FORCE_INSTALL=true
-      shift
       ;;
   esac
+  shift
 done
 
-VERSION=$(curl -s "https://api.github.com/repos/${REPO}/releases/latest" | grep '"tag_name":' | sed -E 's/.*"([^"]+)".*/\1/')
+VERSION=$(curl -fsSL "https://api.github.com/repos/${REPO}/releases/latest" | grep '"tag_name":' | sed -E 's/.*"([^"]+)".*/\1/')
+
+if [ -z "$VERSION" ]; then
+    echo "❌ Failed to determine latest release version."
+    exit 1
+fi
 
 if command -v stash >/dev/null 2>&1; then
     CURRENT_VERSION=$(stash --version | grep -oE 'v?[0-9]+\.[0-9]+\.[0-9]+' | head -n1)
@@ -53,30 +58,26 @@ fi
 FOUND_BINARIES=$(type -a -p stash 2>/dev/null || true)
 
 if [ -n "$FOUND_BINARIES" ]; then
-    echo "$FOUND_BINARIES" | while read -r legacy; do
+    while IFS= read -r legacy; do
         if [ -f "$legacy" ] && [ "$legacy" != "$INSTALL_DIR/stash" ]; then
             echo "🧹 Removing legacy binary from $legacy..."
             echo
-
-            NEEDS_PASS=false
-            if ! sudo -n true 2>/dev/null; then
-                NEEDS_PASS=true
-            fi
-
-            sudo rm -f "$legacy" || true
-
-            if [ "$NEEDS_PASS" = true ]; then
-                echo
+            if ! rm -f "$legacy" 2>/dev/null; then
+                if [ "$(id -u)" -ne 0 ] && command -v sudo >/dev/null 2>&1; then
+                    sudo rm -f "$legacy" || true
+                fi
             fi
         fi
-    done
+    done <<< "$FOUND_BINARIES"
 fi
 
 mkdir -p "$INSTALL_DIR" 2>/dev/null || true
 
 SUDO=""
 if [ ! -w "$INSTALL_DIR" ]; then
-    if command -v sudo >/dev/null 2>&1; then
+    if [ "$(id -u)" -eq 0 ]; then
+        SUDO=""
+    elif command -v sudo >/dev/null 2>&1; then
         SUDO="sudo"
         $SUDO -v
     else
@@ -96,42 +97,78 @@ trap 'exit 130' INT
 trap 'exit 143' TERM
 
 echo "🚀 Downloading stash ${VERSION} for ${OS}/${ARCH}..."
-curl -sSL -o "$TMP_DIR/stash.tar.gz" "$DOWNLOAD_URL"
+curl -fsSL -o "$TMP_DIR/stash.tar.gz" "$DOWNLOAD_URL"
 
 tar -xzf "$TMP_DIR/stash.tar.gz" -C "$TMP_DIR" stash
 chmod +x "$TMP_DIR/stash"
 
-if ! $SUDO mv -f "$TMP_DIR/stash" "$INSTALL_DIR/stash"; then
+if ! ${SUDO:+$SUDO }mv -f "$TMP_DIR/stash" "$INSTALL_DIR/stash"; then
     echo "❌ Installation failed."
     exit 1
 fi
 
 if [ "$OS" = "darwin" ]; then
-    $SUDO xattr -d com.apple.quarantine "$INSTALL_DIR/stash" 2>/dev/null || true
+    ${SUDO:+$SUDO }xattr -d com.apple.quarantine "$INSTALL_DIR/stash" 2>/dev/null || true
 fi
 
-if uname -a | grep -qE -i "android|debian|ubuntu" || { [ -f /etc/os-release ] && grep -qE -i "android|debian|ubuntu" /etc/os-release; }; then
-    echo
-    echo "📦 Debian/Ubuntu/Android environment detected. Configuring Zsh..."
-
-    if ! command -v zsh >/dev/null 2>&1; then
-        sudo DEBIAN_FRONTEND=noninteractive apt install -y zsh
-    else
+install_zsh() {
+    if command -v zsh >/dev/null 2>&1; then
         echo
         echo "✨ Zsh is already installed. Skipping installation."
+        return 0
     fi
 
-    if ! grep -q 'command -v zsh' ~/.bashrc 2>/dev/null; then
-        cat << 'EOF' >> ~/.bashrc
+    echo
+    echo "📥 Installing Zsh..."
 
-if [ -x "$(command -v zsh)" ]; then
-  export SHELL=$(command -v zsh)
-  exec $(command -v zsh) -l
-fi
+    SUDO_CMD=""
+    if [ "$(id -u)" -ne 0 ] && command -v sudo >/dev/null 2>&1; then
+        SUDO_CMD="sudo"
+    fi
+
+    if command -v apt-get >/dev/null 2>&1; then
+        $SUDO_CMD env DEBIAN_FRONTEND=noninteractive apt-get -q update && \
+        $SUDO_CMD env DEBIAN_FRONTEND=noninteractive apt-get -y -q \
+            -o Dpkg::Options::=--force-confdef \
+            -o Dpkg::Options::=--force-confold \
+            install zsh
+    elif command -v dnf >/dev/null 2>&1; then
+        $SUDO_CMD dnf -y -q install zsh
+    elif command -v apk >/dev/null 2>&1; then
+        $SUDO_CMD apk add -q --no-cache zsh
+    elif command -v pacman >/dev/null 2>&1; then
+        $SUDO_CMD pacman -S --needed --noconfirm --noprogressbar zsh
+    elif command -v brew >/dev/null 2>&1; then
+        HOMEBREW_NO_AUTO_UPDATE=1 NONINTERACTIVE=1 brew install -q zsh
+    else
+        echo "⚠️  No supported package manager found (apt, dnf, apk, pacman, brew). Please install zsh manually."
+        return 1
+    fi
+}
+
+if [ "$OS" = "linux" ] || uname -a | grep -qiE "android|debian|ubuntu|fedora|rhel|centos|rocky|alma"; then
+    echo
+    echo "📦 Linux/Android environment detected. Configuring Zsh..."
+    install_zsh || true
+
+    ZSH_PATH=$(command -v zsh 2>/dev/null || true)
+
+    if [ -n "$ZSH_PATH" ]; then
+        if ! grep -q 'command -v zsh' "$HOME/.bashrc" 2>/dev/null; then
+            cat << 'EOF' >> "$HOME/.bashrc"
+case $- in
+*i*)
+    if [ -x "$(command -v zsh)" ] && [ -z "${ZSH_VERSION:-}" ]; then
+        export SHELL="$(command -v zsh)"
+        exec "$SHELL" -l
+    fi
+    ;;
+esac
 EOF
-    fi
+        fi
 
-    chsh -s $(which zsh) 2>/dev/null || true
+        chsh -s "$ZSH_PATH" 2>/dev/null || true
+    fi
 fi
 
 case ":$PATH:" in
