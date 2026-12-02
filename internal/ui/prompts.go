@@ -216,7 +216,7 @@ func RunPrompts(ctx context.Context, dryRun bool, version string) (*config.Confi
 			}
 
 			if runtime.GOOS == "darwin" {
-				categories["Exports"] = append(categories["Exports"], "java-android-studio")
+				categories["Exports"] = append(categories["Exports"], "java-android-studio", "lima")
 			}
 
 			if runtime.GOOS == "linux" || conf.Operation == "configure" {

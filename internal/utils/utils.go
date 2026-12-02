@@ -61,7 +61,6 @@ func RunCmd(shellCmd string, dryRun bool, progress *tap.Progress) error {
 	}
 
 	if strings.Contains(shellCmd, "sudo") {
-		progress.Stop("Pausing for sudo authentication...", 0)
 		if err := PromptForSudo("❌ [ERROR]: sudo authentication failed.", true); err != nil {
 			return err
 		}
