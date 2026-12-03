@@ -1,7 +1,7 @@
 binary_name := "stash"
 dist_path := "dist"
 test_dist := dist_path + "/test"
-version := "1.4.1"
+version := "1.4.2"
 ldflags := "-s -w -X github.com/huffmanks/stash/internal/config.Version=" + version
 
 vm_prefix := binary_name + "-"
@@ -119,6 +119,10 @@ vm-up target="debian" arch="arm64":
 # Start a disposable VM
 vm-test target="debian" arch="arm64":
     @set -eu; \
+    reset_terminal() { \
+        stty sane </dev/tty 2>/dev/null || true; \
+        printf '\033[?25h' >/dev/tty 2>/dev/null || true; \
+    }; \
     base="{{vm_base}}{{target}}"; \
     name="{{vm_test}}{{target}}"; \
     if [ "{{target}}" = "macos" ]; then \
@@ -130,7 +134,7 @@ vm-test target="debian" arch="arm64":
         {{tart_bin}} stop "$base" 2>/dev/null || true; \
         {{tart_bin}} delete "$name" 2>/dev/null || true; \
         {{tart_bin}} clone "$base" "$name"; \
-        trap '{{tart_bin}} stop "$name" >/dev/null 2>&1 || true; {{tart_bin}} delete "$name" >/dev/null 2>&1 || true' EXIT; \
+        trap '{{tart_bin}} stop "$name" >/dev/null 2>&1 || true; {{tart_bin}} delete "$name" >/dev/null 2>&1 || true; reset_terminal' EXIT; \
         nohup {{tart_bin}} run --dir=stash:"{{justfile_directory()}}/{{test_dist}}" "$name" >/tmp/"$name".log 2>&1 & \
         just _macos-link "$name" {{arch}}; \
         ip=$(just _macos-ip "$name"); \
@@ -143,7 +147,7 @@ vm-test target="debian" arch="arm64":
         just _build-test linux {{arch}}; \
         limactl stop "$base" 2>/dev/null || true; \
         limactl delete -f "$name" 2>/dev/null || true; \
-        trap 'limactl delete -f "$name" >/dev/null 2>&1 || true' EXIT; \
+        trap 'limactl delete -f "$name" >/dev/null 2>&1 || true; reset_terminal' EXIT; \
         limactl clone "$base" "$name" --mount-none --start; \
         guest_home=$(limactl shell "$name" -- printenv HOME); \
         limactl shell "$name" -- mkdir -p "$guest_home/.local/bin"; \
@@ -181,7 +185,12 @@ vm-clean target="debian" scope="working":
 
 # Open a shell in a VM
 shell target="debian":
-    @if [ "{{target}}" = "macos" ]; then \
+    @reset_terminal() { \
+        stty sane </dev/tty 2>/dev/null || true; \
+        printf '\033[?25h' >/dev/tty 2>/dev/null || true; \
+    }; \
+    trap 'reset_terminal' EXIT; \
+    if [ "{{target}}" = "macos" ]; then \
         ip=$(just _macos-ip {{vm_prefix}}{{target}}); \
         ssh -t -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null admin@"$ip"; \
     else \
