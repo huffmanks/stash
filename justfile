@@ -42,8 +42,14 @@ _build-test goos goarch:
     CGO_ENABLED=0 GOOS={{goos}} GOARCH={{goarch}} go build -ldflags="{{ldflags}}" -o {{test_dist}}/{{binary_name}}-{{goos}}-{{goarch}} main.go
 
 # Get a macOS VM IP address
-_macos-ip vm=tart_vm:
+_macos-ip vm:
     {{tart_bin}} ip --wait 60 {{vm}}
+
+# Link the test binary in a macOS VM
+_macos-link vm arch:
+    @ip=$(just _macos-ip {{vm}}); \
+    ssh -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null admin@"$ip" \
+        'mkdir -p "$HOME/.local/bin" && ln -sf "/Volumes/My Shared Files/stash/{{binary_name}}-darwin-{{arch}}" "$HOME/.local/bin/{{binary_name}}"'
 
 # Build or update the persistent base VM
 vm-build target="debian" arch="arm64":
@@ -154,15 +160,22 @@ vm-down target="debian":
         limactl stop "$name"; \
     fi
 
-# Delete all VMs for a target
-vm-clean target="debian":
+# Delete persistent and test VMs; use "all" to also delete the base VM
+vm-clean target="debian" scope="working":
     @set -eu; \
-    for name in "{{vm_prefix}}{{target}}" "{{vm_base}}{{target}}" "{{vm_test}}{{target}}"; do \
+    names="{{vm_prefix}}{{target}} {{vm_test}}{{target}}"; \
+    if [ "{{scope}}" = "all" ]; then \
+        names="$names {{vm_base}}{{target}}"; \
+    elif [ "{{scope}}" != "working" ]; then \
+        echo "Invalid scope: {{scope}}. Use 'working' or 'all'."; \
+        exit 1; \
+    fi; \
+    for name in $$names; do \
         if [ "{{target}}" = "macos" ]; then \
-            {{tart_bin}} stop "$name" 2>/dev/null || true; \
-            {{tart_bin}} delete "$name" 2>/dev/null || true; \
+            {{tart_bin}} stop "$$name" 2>/dev/null || true; \
+            {{tart_bin}} delete "$$name" 2>/dev/null || true; \
         else \
-            limactl delete -f "$name" 2>/dev/null || true; \
+            limactl delete -f "$$name" 2>/dev/null || true; \
         fi; \
     done
 

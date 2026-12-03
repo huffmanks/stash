@@ -86,11 +86,13 @@ xattr -l /Applications/tart.app
 xattr -dr com.apple.quarantine /Applications/tart.app
 ```
 
-| Command         | Default Arguments                | Other Options                                         | Description                                                     |
-| --------------- | -------------------------------- | ----------------------------------------------------- | --------------------------------------------------------------- |
-| `just vm-build` | `target="debian"` `arch="arm64"` | `fedora`, `macos`; `arch`: any supported architecture | Creates or updates the persistent base VM.                      |
-| `just vm-up`    | `target="debian"` `arch="arm64"` | `fedora`, `macos`                                     | Starts the persistent VM.                                       |
-| `just vm-test`  | `target="debian"` `arch="arm64"` | `fedora`, `macos`                                     | Creates a disposable VM, opens a shell, and deletes it on exit. |
-| `just shell`    | `target="debian"`                | `fedora`, `macos`                                     | Opens an interactive shell in the persistent VM.                |
-| `just vm-down`  | `target="debian"`                | `fedora`, `macos`                                     | Stops the persistent VM without deleting it.                    |
-| `just vm-clean` | `target="debian"`                | `fedora`, `macos`                                     | Deletes the working, base, and test VMs.                        |
+### VM Testing Usage
+
+| Command         | Defaults            | Options                                                        | Description                                  |
+| --------------- | ------------------- | -------------------------------------------------------------- | -------------------------------------------- |
+| `just vm-build` | `debian`, `arm64`   | Target: `debian`, `fedora`, `macos`<br>Arch: `arm64`, `amd64`  | Creates or updates the base VM.              |
+| `just vm-up`    | `debian`, `arm64`   | Target: `debian`, `fedora`, `macos`<br>Arch: `arm64`, `amd64`  | Starts the persistent VM.                    |
+| `just vm-test`  | `debian`, `arm64`   | Target: `debian`, `fedora`, `macos`<br>Arch: `arm64`, `amd64`  | Starts a temporary VM and opens a shell.     |
+| `just shell`    | `debian`            | Target: `debian`, `fedora`, `macos`                            | Opens a shell in the persistent VM.          |
+| `just vm-down`  | `debian`            | Target: `debian`, `fedora`, `macos`                            | Stops the persistent VM.                     |
+| `just vm-clean` | `debian`, `working` | Target: `debian`, `fedora`, `macos`<br>Scope: `working`, `all` | Deletes VMs; `all` also deletes the base VM. |
