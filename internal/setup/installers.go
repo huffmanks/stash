@@ -1,6 +1,7 @@
 package setup
 
 import (
+	"context"
 	"encoding/json"
 	"fmt"
 	"net/http"
@@ -18,19 +19,23 @@ import (
 	"github.com/yarlson/tap"
 )
 
-func installSystemPkgs(c *config.Config, dryRun bool, progress *tap.Progress, installedPkgs, updatedPkgs, skippedPkgs, failedPkgs *[]string) error {
+func installSystemPkgs(ctx context.Context, c *config.Config, dryRun bool, progress *tap.Progress, installedPkgs, updatedPkgs, skippedPkgs, failedPkgs *[]string) error {
 	if c.PackageManager == "macports" && !dryRun {
-		if err := utils.PromptForSudo("❌ [ERROR]: sudo authentication failed.", true); err != nil {
+		if err := utils.PromptForSudo(ctx, "❌ [ERROR]: sudo authentication failed.", true); err != nil {
 			return err
 		}
 
-		if err := utils.RunCmd("sudo port sync", dryRun, progress); err != nil {
+		if err := utils.RunCmd(ctx, "sudo port sync", dryRun, progress); err != nil {
 			progress.Message(fmt.Sprintf("❌ [ERROR]: MacPorts sync failed: %v", err))
 			time.Sleep(time.Millisecond * 500)
 		}
 	}
 
 	for _, pkg := range c.SelectedPkgs {
+		if err := ctx.Err(); err != nil {
+			return err
+		}
+
 		var err error
 
 		isZshPlugin := strings.HasPrefix(pkg, "zsh-") && runtime.GOOS == "linux"
@@ -55,22 +60,22 @@ func installSystemPkgs(c *config.Config, dryRun bool, progress *tap.Progress, in
 
 		switch {
 		case pkg == "bat":
-			err = installViaPM(c.PackageManager, pkg, dryRun, progress)
+			err = installViaPM(ctx, c.PackageManager, pkg, dryRun, progress)
 			if err == nil && runtime.GOOS == "linux" {
 				if _, batcatErr := exec.LookPath("batcat"); batcatErr == nil {
 					if _, batErr := exec.LookPath("bat"); batErr != nil {
 						aliasCmd := `sudo update-alternatives --install /usr/local/bin/bat bat /usr/bin/batcat 1`
-						utils.RunCmd(aliasCmd, dryRun, progress)
+						utils.RunCmd(ctx, aliasCmd, dryRun, progress)
 					}
 				}
 			}
 		case pkg == "bun":
-			err = utils.RunCmd("curl -fsSL https://bun.com/install | bash", dryRun, progress)
+			err = utils.RunCmd(ctx, "curl -fsSL https://bun.com/install | bash", dryRun, progress)
 		case pkg == "croc":
-			err = utils.RunCmd("curl -fsSL https://getcroc.com | bash", dryRun, progress)
+			err = utils.RunCmd(ctx, "curl -fsSL https://getcroc.com | bash", dryRun, progress)
 		case pkg == "docker":
 			if runtime.GOOS == "linux" {
-				err = installDocker(dryRun, progress)
+				err = installDocker(ctx, dryRun, progress)
 			} else {
 				progress.Message("⚠️ [docker]: Skipping installation (only automated for Linux)")
 				progress.Advance(1, "⚠️ [docker]: skipped")
@@ -79,22 +84,22 @@ func installSystemPkgs(c *config.Config, dryRun bool, progress *tap.Progress, in
 				continue
 			}
 		case pkg == "go":
-			err = installGo(dryRun, progress)
+			err = installGo(ctx, dryRun, progress)
 		case pkg == "just":
-			err = installViaPM(c.PackageManager, pkg, dryRun, progress)
+			err = installViaPM(ctx, c.PackageManager, pkg, dryRun, progress)
 			if err != nil {
 				progress.Message("⚠️ [just]: Package manager install failed/unavailable. Falling back to GitHub release binary...")
 				time.Sleep(time.Millisecond * 100)
-				err = installJust(dryRun, progress)
+				err = installJust(ctx, dryRun, progress)
 			}
 		case pkg == "nvm":
-			err = utils.RunCmd("curl -o- https://raw.githubusercontent.com/nvm-sh/nvm/v0.40.2/install.sh | bash", dryRun, progress)
+			err = utils.RunCmd(ctx, "curl -o- https://raw.githubusercontent.com/nvm-sh/nvm/v0.40.2/install.sh | bash", dryRun, progress)
 		case pkg == "pnpm":
 			isMacIntel := runtime.GOOS == "darwin" && runtime.GOARCH == "amd64"
 
 			if isMacIntel {
 				if _, lookErr := exec.LookPath("npm"); lookErr == nil {
-					err = utils.RunCmd("npm i -g pnpm", dryRun, progress)
+					err = utils.RunCmd(ctx, "npm i -g pnpm", dryRun, progress)
 				} else {
 					progress.Message("⚠️ [pnpm]: npm not found. Skipping pnpm installation...")
 					progress.Advance(1, "⚠️ [pnpm]: skipped (npm missing)")
@@ -103,23 +108,27 @@ func installSystemPkgs(c *config.Config, dryRun bool, progress *tap.Progress, in
 					continue
 				}
 			} else {
-				err = utils.RunCmd("curl -fsSL https://get.pnpm.io/install.sh | sh -", dryRun, progress)
+				err = utils.RunCmd(ctx, "curl -fsSL https://get.pnpm.io/install.sh | sh -", dryRun, progress)
 			}
 		case pkg == "uv":
-			err = utils.RunCmd("curl -LsSf https://astral.sh/uv/install.sh | sh", dryRun, progress)
+			err = utils.RunCmd(ctx, "curl -LsSf https://astral.sh/uv/install.sh | sh", dryRun, progress)
 		case pkg == "zsh":
-			err = installViaPM(c.PackageManager, pkg, dryRun, progress)
+			err = installViaPM(ctx, c.PackageManager, pkg, dryRun, progress)
 			if err == nil && runtime.GOOS == "linux" {
-				utils.RunCmd("sudo chsh -s $(which zsh) $(whoami)", dryRun, progress)
+				utils.RunCmd(ctx, "sudo chsh -s $(which zsh) $(whoami)", dryRun, progress)
 			}
 		case isZshPlugin:
 			repo := fmt.Sprintf("https://github.com/zsh-users/%s", pkg)
 			home, _ := os.UserHomeDir()
 			target := filepath.Join(home, ".zsh", pkg)
-			err = syncGitRepo(pkg, repo, target, dryRun, progress, installedPkgs, updatedPkgs, failedPkgs)
+			err = syncGitRepo(ctx, pkg, repo, target, dryRun, progress, installedPkgs, updatedPkgs, failedPkgs)
 			continue
 		default:
-			err = installViaPM(c.PackageManager, pkg, dryRun, progress)
+			err = installViaPM(ctx, c.PackageManager, pkg, dryRun, progress)
+		}
+
+		if err := ctx.Err(); err != nil {
+			return err
 		}
 
 		if err != nil {
@@ -137,7 +146,7 @@ func installSystemPkgs(c *config.Config, dryRun bool, progress *tap.Progress, in
 	return nil
 }
 
-func installViaPM(pm, pkg string, dryRun bool, progress *tap.Progress) error {
+func installViaPM(ctx context.Context, pm, pkg string, dryRun bool, progress *tap.Progress) error {
 	resolvedPkg := utils.ResolvePkgName(pm, pkg)
 	var cmdStr string
 
@@ -160,10 +169,10 @@ func installViaPM(pm, pkg string, dryRun bool, progress *tap.Progress) error {
 		return fmt.Errorf("⚠️ [WARNING]: Unsupported package manager.")
 	}
 
-	return utils.RunCmd(cmdStr, dryRun, progress)
+	return utils.RunCmd(ctx, cmdStr, dryRun, progress)
 }
 
-func syncGitRepo(pkg, repoURL, targetPath string, dryRun bool, progress *tap.Progress, installed, updated, failed *[]string) error {
+func syncGitRepo(ctx context.Context, pkg, repoURL, targetPath string, dryRun bool, progress *tap.Progress, installed, updated, failed *[]string) error {
 	if _, err := exec.LookPath("git"); err != nil {
 		msg := fmt.Sprintf("❌ [ERROR]: git is not installed; %s", repoURL)
 		progress.Message(msg)
@@ -176,7 +185,7 @@ func syncGitRepo(pkg, repoURL, targetPath string, dryRun bool, progress *tap.Pro
 	if _, err := os.Stat(targetPath); err == nil {
 		progress.Message(fmt.Sprintf("🔄 Updating %s...", pkg))
 		cmdStr := fmt.Sprintf("git -C %s pull --quiet", targetPath)
-		if err := utils.RunCmd(cmdStr, dryRun, progress); err != nil {
+		if err := utils.RunCmd(ctx, cmdStr, dryRun, progress); err != nil {
 			*failed = append(*failed, pkg)
 			progress.Advance(1, fmt.Sprintf("❌ [%s]: failed", pkg))
 			return err
@@ -200,7 +209,7 @@ func syncGitRepo(pkg, repoURL, targetPath string, dryRun bool, progress *tap.Pro
 
 	progress.Message(fmt.Sprintf("📦 Installing %s...", pkg))
 	cmdStr := fmt.Sprintf("git clone --quiet --depth 1 %s %s", repoURL, targetPath)
-	if err := utils.RunCmd(cmdStr, dryRun, progress); err != nil {
+	if err := utils.RunCmd(ctx, cmdStr, dryRun, progress); err != nil {
 		*failed = append(*failed, pkg)
 		progress.Advance(1, fmt.Sprintf("❌ [%s]: failed", pkg))
 		return err
@@ -211,13 +220,13 @@ func syncGitRepo(pkg, repoURL, targetPath string, dryRun bool, progress *tap.Pro
 	return nil
 }
 
-func installDocker(dryRun bool, progress *tap.Progress) error {
+func installDocker(ctx context.Context, dryRun bool, progress *tap.Progress) error {
 	if runtime.GOOS != "linux" {
 		return fmt.Errorf("automated docker installation is only supported on Linux")
 	}
 
 	if dryRun {
-		return utils.RunCmd("sudo sh /tmp/get-docker.sh", dryRun, progress)
+		return utils.RunCmd(ctx, "sudo sh /tmp/get-docker.sh", dryRun, progress)
 	}
 
 	tempScript := filepath.Join(os.TempDir(), "get-docker.sh")
@@ -234,10 +243,10 @@ func installDocker(dryRun bool, progress *tap.Progress) error {
 	}
 	defer os.Remove(tempScript)
 
-	return utils.RunCmd(fmt.Sprintf("sudo sh %s", tempScript), dryRun, progress)
+	return utils.RunCmd(ctx, fmt.Sprintf("sudo sh %s", tempScript), dryRun, progress)
 }
 
-func installGo(dryRun bool, progress *tap.Progress) error {
+func installGo(ctx context.Context, dryRun bool, progress *tap.Progress) error {
 	version := "1.25.5"
 	if !dryRun {
 		out, err := exec.Command("sh", "-c", "curl -s 'https://go.dev/VERSION?m=text' | head -n 1").Output()
@@ -255,10 +264,10 @@ func installGo(dryRun bool, progress *tap.Progress) error {
 		cmd = fmt.Sprintf("curl -L %s | sudo tar -C /usr/local -xzf -", url)
 	}
 
-	return utils.RunCmd(cmd, dryRun, progress)
+	return utils.RunCmd(ctx, cmd, dryRun, progress)
 }
 
-func installJust(dryRun bool, progress *tap.Progress) error {
+func installJust(ctx context.Context, dryRun bool, progress *tap.Progress) error {
 	version := "1.59.0"
 	if !dryRun {
 		out, err := exec.Command("sh", "-c", "curl -s https://api.github.com/repos/casey/just/releases/latest | grep '\"tag_name\":' | sed -E 's/.*\"([^\"]+)\".*/\\1/'").Output()
@@ -297,17 +306,21 @@ func installJust(dryRun bool, progress *tap.Progress) error {
 
 	cmd := fmt.Sprintf("tmpDir=$(mktemp -d) && curl -sL %s | tar -xz -C \"$tmpDir\" && sudo install -m 755 \"$tmpDir/just\" /usr/local/bin/just && rm -rf \"$tmpDir\"", url)
 
-	return utils.RunCmd(cmd, dryRun, progress)
+	return utils.RunCmd(ctx, cmd, dryRun, progress)
 }
 
-func ensureMacOSPrereqs(pm string, dryRun bool, progress *tap.Progress, failedPkgs, installedPkgs *[]string) {
+func ensureMacOSPrereqs(ctx context.Context, pm string, dryRun bool, progress *tap.Progress, failedPkgs, installedPkgs *[]string) error {
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+
 	_, err := exec.LookPath("xcode-select")
 	if err != nil {
 		if dryRun {
 			progress.Advance(1, utils.Style("___ [DRY_RUN]: Would ensure xcode-select is installed ___", "orange"))
 			time.Sleep(time.Millisecond * 100)
 		} else {
-			cmdErr := utils.RunCmd("xcode-select --install", dryRun, progress)
+			cmdErr := utils.RunCmd(ctx, "xcode-select --install", dryRun, progress)
 			if cmdErr != nil {
 				*failedPkgs = append(*failedPkgs, "xcode")
 			} else {
@@ -321,7 +334,7 @@ func ensureMacOSPrereqs(pm string, dryRun bool, progress *tap.Progress, failedPk
 	switch pm {
 	case "homebrew":
 		if _, err := exec.LookPath("brew"); err != nil {
-			cmdErr := utils.RunCmd(`/bin/bash -c "$(curl -fsSL https://raw.githubusercontent.com/Homebrew/install/HEAD/install.sh)"`, dryRun, progress)
+			cmdErr := utils.RunCmd(ctx, `/bin/bash -c "$(curl -fsSL https://raw.githubusercontent.com/Homebrew/install/HEAD/install.sh)"`, dryRun, progress)
 
 			if cmdErr != nil {
 				*failedPkgs = append(*failedPkgs, "homebrew")
@@ -333,7 +346,7 @@ func ensureMacOSPrereqs(pm string, dryRun bool, progress *tap.Progress, failedPk
 		}
 	case "macports":
 		if _, err := exec.LookPath("port"); err != nil {
-			cmdErr := installMacPorts(dryRun, progress)
+			cmdErr := installMacPorts(ctx, dryRun, progress)
 
 			if cmdErr != nil {
 				*failedPkgs = append(*failedPkgs, "macports")
@@ -344,9 +357,15 @@ func ensureMacOSPrereqs(pm string, dryRun bool, progress *tap.Progress, failedPk
 			time.Sleep(time.Millisecond * 100)
 		}
 	}
+
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+
+	return nil
 }
 
-func installMacPorts(dryRun bool, progress *tap.Progress) error {
+func installMacPorts(ctx context.Context, dryRun bool, progress *tap.Progress) error {
 	out, _ := exec.Command("sw_vers", "-productVersion").Output()
 	versionStr := strings.TrimSpace(string(out))
 
@@ -407,12 +426,12 @@ func installMacPorts(dryRun bool, progress *tap.Progress) error {
 	progress.Message(dlMsg)
 	time.Sleep(time.Millisecond * 100)
 
-	cmdErrDownload := utils.RunCmd(fmt.Sprintf("curl -O %s", downloadURL), false, progress)
+	cmdErrDownload := utils.RunCmd(ctx, fmt.Sprintf("curl -O %s", downloadURL), false, progress)
 	if cmdErrDownload != nil {
 		return cmdErrDownload
 	}
 
-	cmdErrInstall := utils.RunCmd(fmt.Sprintf("sudo installer -pkg %s -target /", pkgName), false, progress)
+	cmdErrInstall := utils.RunCmd(ctx, fmt.Sprintf("sudo installer -pkg %s -target /", pkgName), false, progress)
 	_ = os.Remove(pkgName)
 
 	if cmdErrInstall != nil {
@@ -420,7 +439,7 @@ func installMacPorts(dryRun bool, progress *tap.Progress) error {
 	}
 
 	if !dryRun {
-		_ = utils.RunCmd("sudo /opt/local/bin/port selfupdate", false, progress)
+		_ = utils.RunCmd(ctx, "sudo /opt/local/bin/port selfupdate", false, progress)
 	}
 
 	return nil

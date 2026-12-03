@@ -3,6 +3,7 @@ package utils
 import (
 	"bytes"
 	"context"
+	"errors"
 	"fmt"
 	"os"
 	"os/exec"
@@ -51,7 +52,7 @@ func DetectPackageManager() string {
 	return "unknown"
 }
 
-func RunCmd(shellCmd string, dryRun bool, progress *tap.Progress) error {
+func RunCmd(ctx context.Context, shellCmd string, dryRun bool, progress *tap.Progress) error {
 	if dryRun {
 		msg := fmt.Sprintf(Style("___ [DRY_RUN]: Would execute: %s ___", "orange"), shellCmd)
 		progress.Message(msg)
@@ -61,7 +62,7 @@ func RunCmd(shellCmd string, dryRun bool, progress *tap.Progress) error {
 	}
 
 	if strings.Contains(shellCmd, "sudo") {
-		if err := PromptForSudo("❌ [ERROR]: sudo authentication failed.", true); err != nil {
+		if err := PromptForSudo(ctx, "❌ [ERROR]: sudo authentication failed.", true); err != nil {
 			return err
 		}
 	}
@@ -70,20 +71,24 @@ func RunCmd(shellCmd string, dryRun bool, progress *tap.Progress) error {
 	progress.Message(executingMsg)
 	time.Sleep(time.Millisecond * 100)
 
-	ctx, cancel := context.WithTimeout(context.Background(), 120*time.Second)
+	cmdCtx, cancel := context.WithTimeout(ctx, 120*time.Second)
 	defer cancel()
 
-	cmd := exec.CommandContext(ctx, "sh", "-c", shellCmd)
+	cmd := exec.CommandContext(cmdCtx, "sh", "-c", shellCmd)
 	cmd.Stdin = nil
 
 	output, err := cmd.CombinedOutput()
 
-	if ctx.Err() == context.DeadlineExceeded {
-		msg := fmt.Sprintf("❌ [ERROR]: %s took to long and timed out after 120s", shellCmd)
+	if errors.Is(cmdCtx.Err(), context.DeadlineExceeded) {
+		msg := fmt.Sprintf("❌ [ERROR]: %s took too long and timed out after 120s", shellCmd)
 		progress.Message(msg)
 		time.Sleep(time.Millisecond * 100)
 
 		return fmt.Errorf("%s", msg)
+	}
+
+	if errors.Is(cmdCtx.Err(), context.Canceled) {
+		return cmdCtx.Err()
 	}
 
 	if err != nil {
@@ -92,9 +97,7 @@ func RunCmd(shellCmd string, dryRun bool, progress *tap.Progress) error {
 
 		if cleanOut != "" {
 			lines := strings.Split(cleanOut, "\n")
-			if len(lines) > 0 {
-				shortErr = lines[len(lines)-1]
-			}
+			shortErr = lines[len(lines)-1]
 		}
 
 		if shortErr == "" {
@@ -264,7 +267,7 @@ func hasSudoPrivilege() bool {
 	return err == nil
 }
 
-func PromptForSudo(errorMsg string, skipCmd bool, command ...string) error {
+func PromptForSudo(ctx context.Context, errorMsg string, skipCmd bool, command ...string) error {
 
 	time.Sleep(100 * time.Millisecond)
 	var targetCmd string
@@ -283,8 +286,8 @@ func PromptForSudo(errorMsg string, skipCmd bool, command ...string) error {
 
 	maxRetries := 3
 	for i := range maxRetries {
-		ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
-		password := tap.Password(ctx, tap.PasswordOptions{
+		promptCtx, cancel := context.WithTimeout(ctx, 60*time.Second)
+		password := tap.Password(promptCtx, tap.PasswordOptions{
 			Message: "Enter sudo password:",
 		})
 		cancel()

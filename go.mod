@@ -2,7 +2,7 @@ module github.com/huffmanks/stash
 
 go 1.25.5
 
-require github.com/yarlson/tap v0.11.0
+require github.com/yarlson/tap v0.13.1
 
 require (
 	github.com/clipperhouse/stringish v0.1.1 // indirect

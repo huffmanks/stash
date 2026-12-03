@@ -34,7 +34,7 @@ func HandleUpdate(ctx context.Context, banner string, force bool, latest string)
 		}
 	}
 
-	if err := PromptForSudo("❌ [ERROR]: sudo authentication failed.", true); err != nil {
+	if err := PromptForSudo(ctx, "❌ [ERROR]: sudo authentication failed.", true); err != nil {
 		return err
 	}
 

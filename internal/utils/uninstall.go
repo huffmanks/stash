@@ -84,7 +84,7 @@ func HandleUninstall(ctx context.Context, banner string) error {
 
 	if needsSudo {
 		command := append([]string{"rm", "-f", "--"}, targets...)
-		if err := PromptForSudo(errorMsg, false, command...); err != nil {
+		if err := PromptForSudo(ctx, errorMsg, false, command...); err != nil {
 			return err
 		}
 	} else {

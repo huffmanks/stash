@@ -2,6 +2,7 @@ package setup
 
 import (
 	"bytes"
+	"context"
 	"fmt"
 	"os"
 	"os/exec"
@@ -17,7 +18,10 @@ import (
 	"github.com/yarlson/tap"
 )
 
-func ExecuteSetup(c *config.Config, dryRun bool) error {
+func ExecuteSetup(ctx context.Context, c *config.Config, dryRun bool) error {
+	if err := ctx.Err(); err != nil {
+		return err
+	}
 
 	if c.Operation == "install" && len(c.SelectedPkgs) == 0 {
 		tap.Outro(utils.Style("💡 [INFO]: No packages selected to install. Exiting.", "orange"))
@@ -33,12 +37,6 @@ func ExecuteSetup(c *config.Config, dryRun bool) error {
 	needsSystemTools := false
 
 	if c.Operation == "install" && len(c.SelectedPkgs) > 0 {
-
-		if !dryRun {
-			if err := utils.PromptForSudo("❌ [ERROR]: sudo authentication failed.", true); err != nil {
-				return err
-			}
-		}
 
 		if runtime.GOOS == "darwin" {
 			if !utils.CommandExists("xcode-select") {
@@ -89,10 +87,10 @@ func ExecuteSetup(c *config.Config, dryRun bool) error {
 		var failedPkgs []string
 
 		if needsSystemTools {
-			ensureMacOSPrereqs(c.PackageManager, dryRun, progress, &failedPkgs, &installedPkgs)
+			ensureMacOSPrereqs(ctx, c.PackageManager, dryRun, progress, &failedPkgs, &installedPkgs)
 		}
 
-		if err := installSystemPkgs(c, dryRun, progress, &installedPkgs, &updatedPkgs, &skippedPkgs, &failedPkgs); err != nil {
+		if err := installSystemPkgs(ctx, c, dryRun, progress, &installedPkgs, &updatedPkgs, &skippedPkgs, &failedPkgs); err != nil {
 			return err
 		}
 
@@ -218,6 +216,10 @@ func ExecuteSetup(c *config.Config, dryRun bool) error {
 		}
 
 		for _, name := range c.Presets {
+			if err := ctx.Err(); err != nil {
+				return err
+			}
+
 			preset := Presets[name]
 
 			spinner := tap.NewSpinner(tap.SpinnerOptions{

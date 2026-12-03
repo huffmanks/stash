@@ -13,30 +13,40 @@ import (
 	"github.com/huffmanks/stash/internal/setup"
 	"github.com/huffmanks/stash/internal/ui"
 	"github.com/huffmanks/stash/internal/utils"
+	"golang.org/x/term"
 )
 
 func main() {
+	os.Exit(runMain())
+}
+
+func runMain() int {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
-
 	defer restoreTerminal()
 
 	if err := run(ctx); err != nil {
-		restoreTerminal()
+		if ctx.Err() != nil {
+			return 130
+		}
+
 		fmt.Fprintln(os.Stderr, "Error:", err)
-		os.Exit(1)
+		return 1
 	}
+
+	return 0
 }
 
 func restoreTerminal() {
-	if _, err := os.Stdin.Stat(); err != nil {
+	if !term.IsTerminal(int(os.Stdin.Fd())) {
 		return
 	}
+
 	cmd := exec.Command("stty", "sane")
 	cmd.Stdin = os.Stdin
-	cmd.Stdout = os.Stdout
-	cmd.Stderr = os.Stderr
 	_ = cmd.Run()
+
+	fmt.Fprint(os.Stdout, "\x1b[?25h")
 }
 
 func run(ctx context.Context) error {
@@ -109,7 +119,7 @@ func run(ctx context.Context) error {
 			return nil
 		}
 
-		return setup.ExecuteSetup(conf, *dryRun)
+		return setup.ExecuteSetup(ctx, conf, *dryRun)
 
 	default:
 		return fmt.Errorf("unknown command: %s", command)
