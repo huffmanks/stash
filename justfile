@@ -1,27 +1,28 @@
+set dotenv-load
+set script-interpreter := ["bash", "-e", "-u", "-o", "pipefail"]
+
 binary_name := "stash"
 dist_path := "dist"
-test_dist := dist_path + "/test"
+dist_test_path := "dist/test"
 version := "1.4.2"
-ldflags := "-s -w -X github.com/huffmanks/stash/internal/config.Version=" + version
+ldflags := "-s -w -X github.com/huffmanks/" + binary_name + "/internal/config.Version=" + version
 
-vm_prefix := binary_name + "-"
-vm_base := vm_prefix + "base-"
-vm_test := vm_prefix + "test-"
-vm_disk := "8"
+vm_base := binary_name + "-base-"
+vm_test := binary_name + "-test-"
+vm_disk := "40"
 
-tart_bin := "/Applications/tart.app/Contents/MacOS/tart"
-tart_image := "ghcr.io/cirruslabs/macos-sequoia-base:latest"
+macos_version := "15"
 
 # Default recipe
 default: dev
 
-# Remove build artifacts
-clean:
-    rm -rf {{dist_path}}
-
 # Run locally
 dev *args:
     go run main.go {{args}}
+
+# Remove build artifacts
+clean:
+    rm -rf {{dist_path}}
 
 # Build local release binaries
 build:
@@ -36,163 +37,200 @@ tag ver=version:
 release:
     GITHUB_TOKEN=$(gh auth token) goreleaser release --clean
 
-# Build test binary
-_build-test goos goarch:
-    mkdir -p {{test_dist}}
-    CGO_ENABLED=0 GOOS={{goos}} GOARCH={{goarch}} go build -ldflags="{{ldflags}}" -o {{test_dist}}/{{binary_name}}-{{goos}}-{{goarch}} main.go
-
-# Get a macOS VM IP address
-_macos-ip vm:
-    {{tart_bin}} ip --wait 60 {{vm}}
-
-# Link the test binary in a macOS VM
-_macos-link vm arch:
-    @ip=$(just _macos-ip {{vm}}); \
-    ssh -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null admin@"$ip" \
-        'mkdir -p "$HOME/.local/bin" && ln -sf "/Volumes/My Shared Files/stash/{{binary_name}}-darwin-{{arch}}" "$HOME/.local/bin/{{binary_name}}"'
-
-# Build or update the persistent base VM
+# Build base VM
+[script]
 vm-build target="debian" arch="arm64":
-    @set -eu; \
-    base="{{vm_base}}{{target}}"; \
-    if [ "{{target}}" = "macos" ]; then \
-        just _build-test darwin {{arch}}; \
-        if ! {{tart_bin}} get "$base" >/dev/null 2>&1; then \
-            {{tart_bin}} clone {{tart_image}} "$base"; \
-        fi; \
-        {{tart_bin}} stop "$base" 2>/dev/null || true; \
-        trap '{{tart_bin}} stop "$base" >/dev/null 2>&1 || true' EXIT; \
-        nohup {{tart_bin}} run --dir=stash:"{{justfile_directory()}}/{{test_dist}}" "$base" >/tmp/"$base".log 2>&1 & \
-        just _macos-link "$base" {{arch}}; \
-        {{tart_bin}} stop "$base"; \
-        trap - EXIT; \
-    else \
-        just _build-test linux {{arch}}; \
-        if limactl list -q | grep -qx "$base"; then \
-            limactl stop "$base" 2>/dev/null || true; \
-            limactl edit --mount-none "$base"; \
-            limactl start "$base"; \
-        else \
-            limactl start --name="$base" --disk={{vm_disk}} --mount-none --tty=false template:{{target}}; \
-        fi; \
-        trap 'limactl stop "$base" >/dev/null 2>&1 || true' EXIT; \
-        guest_home=$(limactl shell "$base" -- printenv HOME); \
-        limactl shell "$base" -- mkdir -p "$guest_home/.local/bin"; \
-        limactl copy "{{test_dist}}/{{binary_name}}-linux-{{arch}}" "$base:$guest_home/.local/bin/{{binary_name}}"; \
-        limactl stop "$base"; \
-        trap - EXIT; \
+    case "{{arch}}" in
+        arm64) lima_arch="aarch64" ;;
+        amd64) lima_arch="x86_64" ;;
+        *) echo "Unsupported architecture: {{arch}}"; exit 1 ;;
+    esac
+
+    if [ "{{target}}" = "macos" ] && [ "{{arch}}" != "arm64" ]; then
+        echo "macOS guests only support arm64"
+        exit 1
     fi
 
-# Start a persistent VM
+    base="{{vm_base}}{{target}}-{{arch}}"
+    mount_path="$PWD/{{dist_test_path}}/{{binary_name}}-{{target}}-{{arch}}"
+
+    just _build-test {{target}} {{arch}}
+
+    limactl stop "$base" 2>/dev/null || true
+    limactl delete -f "$base" 2>/dev/null || true
+
+    if [ "{{target}}" = "macos" ]; then
+        limactl start \
+            --name="$base" \
+            --arch="$lima_arch" \
+            --cpus="4" \
+            --memory="8" \
+            --disk="40" \
+            --mount-only "$mount_path" \
+            --set='.osOpts.Darwin.suppressFirstLoginSetup = true' \
+            -y "template:{{target}}-{{macos_version}}"
+    else
+        limactl start \
+            --name="$base" \
+            --arch="$lima_arch" \
+            --cpus="2" \
+            --memory="4" \
+            --disk="8" \
+            --mount-only "$mount_path" \
+            -y "template:{{target}}"
+    fi
+
+    just _vm-provision {{target}} {{arch}}
+
+    limactl stop "$base"
+    limactl protect "$base"
+
+    echo "Base VM ready: $base"
+
+# Start VM
+[script]
 vm-up target="debian" arch="arm64":
-    @set -eu; \
-    name="{{vm_prefix}}{{target}}"; \
-    base="{{vm_base}}{{target}}"; \
-    if [ "{{target}}" = "macos" ]; then \
-        just _build-test darwin {{arch}}; \
-        if ! {{tart_bin}} get "$base" >/dev/null 2>&1; then \
-            echo "Base VM not found. Run: just vm-build {{target}} {{arch}}"; \
-            exit 1; \
-        fi; \
-        if ! {{tart_bin}} get "$name" >/dev/null 2>&1; then \
-            {{tart_bin}} clone "$base" "$name"; \
-        fi; \
-        {{tart_bin}} stop "$name" 2>/dev/null || true; \
-        nohup {{tart_bin}} run --dir=stash:"{{justfile_directory()}}/{{test_dist}}" "$name" >/tmp/"$name".log 2>&1 & \
-        just _macos-link "$name" {{arch}}; \
-    else \
-        just _build-test linux {{arch}}; \
-        if ! limactl list -q | grep -qx "$base"; then \
-            echo "Base VM not found. Run: just vm-build {{target}} {{arch}}"; \
-            exit 1; \
-        fi; \
-        if ! limactl list -q | grep -qx "$name"; then \
-            limactl clone "$base" "$name" --mount-none; \
-        fi; \
-        limactl stop "$name" 2>/dev/null || true; \
-        limactl start "$name"; \
-        guest_home=$(limactl shell "$name" -- printenv HOME); \
-        limactl shell "$name" -- mkdir -p "$guest_home/.local/bin"; \
-        limactl copy "{{test_dist}}/{{binary_name}}-linux-{{arch}}" "$name:$guest_home/.local/bin/{{binary_name}}"; \
+    just _require-base {{target}} {{arch}}
+    just _build-test {{target}} {{arch}}
+
+    base="{{vm_base}}{{target}}-{{arch}}"
+    instance="{{binary_name}}-{{target}}-{{arch}}"
+    mount_path="$PWD/{{dist_test_path}}/{{binary_name}}-{{target}}-{{arch}}"
+
+    if limactl list -q 2>/dev/null | grep -Fxq "$instance" 2>/dev/null; then
+        echo "Starting persistent VM: $instance"
+        limactl start "$instance" --mount-only "$mount_path"
+    else
+        echo "Creating persistent VM: $instance"
+        limactl clone "$base" "$instance" --mount-only "$mount_path" --start
     fi
 
-# Start a disposable VM
+    limactl shell "$instance"
+
+# Open VM in shell
+[script]
+vm-shell target="debian" arch="arm64":
+    instance="{{binary_name}}-{{target}}-{{arch}}"
+
+    if limactl list -q 2>/dev/null | grep -Fxq "$instance" 2>/dev/null; then
+        limactl shell "$instance"
+    else
+        echo "VM not found: $instance"
+    fi
+
+# Stop VM
+[script]
+vm-down target="debian" arch="arm64":
+    instance="{{binary_name}}-{{target}}-{{arch}}"
+
+    if limactl list -q 2>/dev/null | grep -Fxq "$instance" 2>/dev/null; then
+        limactl stop "$instance"
+    else
+        echo "VM not found: $instance"
+    fi
+
+# Run ephemeral VM
+[script]
 vm-test target="debian" arch="arm64":
-    @set -eu; \
-    reset_terminal() { \
-        stty sane </dev/tty 2>/dev/null || true; \
-        printf '\033[?25h' >/dev/tty 2>/dev/null || true; \
-    }; \
-    base="{{vm_base}}{{target}}"; \
-    name="{{vm_test}}{{target}}"; \
-    if [ "{{target}}" = "macos" ]; then \
-        just _build-test darwin {{arch}}; \
-        if ! {{tart_bin}} get "$base" >/dev/null 2>&1; then \
-            echo "Base VM not found. Run: just vm-build {{target}} {{arch}}"; \
-            exit 1; \
-        fi; \
-        {{tart_bin}} stop "$base" 2>/dev/null || true; \
-        {{tart_bin}} delete "$name" 2>/dev/null || true; \
-        {{tart_bin}} clone "$base" "$name"; \
-        trap '{{tart_bin}} stop "$name" >/dev/null 2>&1 || true; {{tart_bin}} delete "$name" >/dev/null 2>&1 || true; reset_terminal' EXIT; \
-        nohup {{tart_bin}} run --dir=stash:"{{justfile_directory()}}/{{test_dist}}" "$name" >/tmp/"$name".log 2>&1 & \
-        just _macos-link "$name" {{arch}}; \
-        ip=$(just _macos-ip "$name"); \
-        ssh -t -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null admin@"$ip"; \
-    else \
-        if ! limactl list -q | grep -qx "$base"; then \
-            echo "Base VM not found. Run: just vm-build {{target}} {{arch}}"; \
-            exit 1; \
-        fi; \
-        just _build-test linux {{arch}}; \
-        limactl stop "$base" 2>/dev/null || true; \
-        limactl delete -f "$name" 2>/dev/null || true; \
-        trap 'limactl delete -f "$name" >/dev/null 2>&1 || true; reset_terminal' EXIT; \
-        limactl clone "$base" "$name" --mount-none --start; \
-        guest_home=$(limactl shell "$name" -- printenv HOME); \
-        limactl shell "$name" -- mkdir -p "$guest_home/.local/bin"; \
-        limactl copy "{{test_dist}}/{{binary_name}}-linux-{{arch}}" "$name:$guest_home/.local/bin/{{binary_name}}"; \
-        limactl shell "$name"; \
+    just _require-base {{target}} {{arch}}
+    just _build-test {{target}} {{arch}}
+
+    base="{{vm_base}}{{target}}-{{arch}}"
+    instance="{{vm_test}}{{target}}-{{arch}}"
+    mount_path="$PWD/{{dist_test_path}}/{{binary_name}}-{{target}}-{{arch}}"
+
+    limactl stop "$instance" 2>/dev/null || true
+    limactl delete -f "$instance" 2>/dev/null || true
+
+    cleanup() {
+        status=$?
+        trap - EXIT
+        echo "Removing temporary VM: $instance"
+        limactl stop "$instance" 2>/dev/null || true
+        limactl delete -f "$instance" 2>/dev/null || true
+        exit "$status"
+    }
+
+    trap cleanup EXIT
+    echo "Creating temporary VM: $instance"
+
+    limactl clone "$base" "$instance" --mount-only "$mount_path" --start
+    limactl shell "$instance"
+
+# Delete VMs; use "all" to include base VMs
+[script]
+vm-clean scope="working":
+    if [ "{{scope}}" != "working" ] && [ "{{scope}}" != "all" ]; then
+        echo "Invalid scope: {{scope}} (use working or all)"
+        exit 1
     fi
 
-# Stop a running VM
-vm-down target="debian":
-    @name="{{vm_prefix}}{{target}}"; \
-    if [ "{{target}}" = "macos" ]; then \
-        {{tart_bin}} stop "$name"; \
-    else \
-        limactl stop "$name"; \
-    fi
+    while IFS= read -r name; do
+        case "$name" in
+            {{binary_name}}-*)
+                if [ "{{scope}}" = "working" ] && [[ "$name" == {{binary_name}}-base-* ]]; then
+                    continue
+                fi
 
-# Delete persistent and test VMs; use "all" to also delete the base VM
-vm-clean target="debian" scope="working":
-    @set -eu; \
-    names="{{vm_prefix}}{{target}} {{vm_test}}{{target}}"; \
-    if [ "{{scope}}" = "all" ]; then \
-        names="$names {{vm_base}}{{target}}"; \
-    elif [ "{{scope}}" != "working" ]; then \
-        echo "Invalid scope: {{scope}}. Use 'working' or 'all'."; \
+                echo "Deleting VM: $name"
+                limactl stop "$name" 2>/dev/null || true
+                limactl delete -f "$name"
+                ;;
+        esac
+    done < <(limactl list -q 2>/dev/null)
+    echo "All instances have been removed."
+
+# Build test binary
+[script]
+_build-test target arch:
+    case "{{target}}" in
+        macos) goos="darwin" ;;
+        debian|fedora|oracle|ubuntu) goos="linux" ;;
+        *) echo "Unsupported target: {{target}}"; exit 1 ;;
+    esac
+
+    mount_path="{{dist_test_path}}/{{binary_name}}-{{target}}-{{arch}}"
+    mkdir -p "$mount_path"
+
+    CGO_ENABLED=0 GOOS="$goos" GOARCH={{arch}} \
+        go build -ldflags="{{ldflags}}" \
+        -o "$mount_path/{{binary_name}}-{{target}}-{{arch}}" main.go
+
+# Require base VM
+_require-base target arch:
+    @if ! limactl list -q | grep -Fxq "{{vm_base}}{{target}}-{{arch}}"; then \
+        echo "Base VM not found. Run: just vm-build {{target}} {{arch}}"; \
         exit 1; \
-    fi; \
-    for name in $$names; do \
-        if [ "{{target}}" = "macos" ]; then \
-            {{tart_bin}} stop "$$name" 2>/dev/null || true; \
-            {{tart_bin}} delete "$$name" 2>/dev/null || true; \
-        else \
-            limactl delete -f "$$name" 2>/dev/null || true; \
-        fi; \
-    done
-
-# Open a shell in a VM
-shell target="debian":
-    @reset_terminal() { \
-        stty sane </dev/tty 2>/dev/null || true; \
-        printf '\033[?25h' >/dev/tty 2>/dev/null || true; \
-    }; \
-    trap 'reset_terminal' EXIT; \
-    if [ "{{target}}" = "macos" ]; then \
-        ip=$(just _macos-ip {{vm_prefix}}{{target}}); \
-        ssh -t -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null admin@"$ip"; \
-    else \
-        limactl shell {{vm_prefix}}{{target}}; \
     fi
+
+# Provision VM
+[script]
+_vm-provision target arch:
+    base="{{vm_base}}{{target}}-{{arch}}"
+
+    limactl shell "$base" -- sh -c '
+        set -e
+
+        binary="$(find /home /Users /Volumes -type f -name "{{binary_name}}-{{target}}-{{arch}}" -print -quit 2>/dev/null)"
+
+        if [ ! -f "$binary" ]; then
+            echo "stash binary not found: $binary"
+            exit 1
+        fi
+
+        guest_user="$(id -un)"
+
+        if [ "{{target}}" = "debian" ]; then
+            sudo apt-get update
+            sudo DEBIAN_FRONTEND=noninteractive apt-get install -y zsh
+        elif [ "{{target}}" = "oracle" ] || [ "{{target}}" = "fedora" ]; then
+            sudo dnf install -y zsh
+        fi
+
+        mkdir -p "$HOME/.local/bin"
+        ln -sfn "$binary" "$HOME/.local/bin/stash"
+
+        touch "$HOME/.zshrc"
+        grep -Fqx 'export PATH="$HOME/.local/bin:$PATH"' "$HOME/.zshrc" ||
+            echo 'export PATH="$HOME/.local/bin:$PATH"' >> "$HOME/.zshrc"
+    '
