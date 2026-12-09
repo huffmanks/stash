@@ -463,3 +463,20 @@ func FindStashBinaries() []string {
 	}
 	return found
 }
+
+func SyncPackageManager(ctx context.Context, pkgManager, syncCmd, failLabel string, dryRun bool, progress *tap.Progress) error {
+	if dryRun {
+		return nil
+	}
+
+	if err := PromptForSudo(ctx, "❌ [ERROR]: sudo authentication failed.", true); err != nil {
+		return err
+	}
+
+	if err := RunCmd(ctx, syncCmd, dryRun, progress); err != nil {
+		progress.Message(fmt.Sprintf("❌ [ERROR]: %s failed: %v", failLabel, err))
+		time.Sleep(time.Millisecond * 300)
+	}
+
+	return nil
+}

@@ -20,14 +20,19 @@ import (
 )
 
 func installSystemPkgs(ctx context.Context, c *config.Config, dryRun bool, progress *tap.Progress, installedPkgs, updatedPkgs, skippedPkgs, failedPkgs *[]string) error {
-	if c.PackageManager == "macports" && !dryRun {
-		if err := utils.PromptForSudo(ctx, "❌ [ERROR]: sudo authentication failed.", true); err != nil {
+
+	switch c.PackageManager {
+	case "macports":
+		if err := utils.SyncPackageManager(ctx, c.PackageManager, "sudo port sync", "macports sync", dryRun, progress); err != nil {
 			return err
 		}
-
-		if err := utils.RunCmd(ctx, "sudo port sync", dryRun, progress); err != nil {
-			progress.Message(fmt.Sprintf("❌ [ERROR]: MacPorts sync failed: %v", err))
-			time.Sleep(time.Millisecond * 500)
+	case "apt":
+		if err := utils.SyncPackageManager(ctx, c.PackageManager, "sudo DEBIAN_FRONTEND=noninteractive apt-get -q update", "apt update", dryRun, progress); err != nil {
+			return err
+		}
+	case "pacman":
+		if err := utils.SyncPackageManager(ctx, c.PackageManager, "sudo pacman -Syu --noconfirm", "pacman update", dryRun, progress); err != nil {
+			return err
 		}
 	}
 
@@ -152,17 +157,17 @@ func installViaPM(ctx context.Context, pm, pkg string, dryRun bool, progress *ta
 
 	switch pm {
 	case "apk":
-		cmdStr = fmt.Sprintf("sudo apk add %s", resolvedPkg)
+		cmdStr = fmt.Sprintf("sudo apk add -q %s", resolvedPkg)
 	case "apt":
-		cmdStr = fmt.Sprintf("sudo DEBIAN_FRONTEND=noninteractive apt install -y %s", resolvedPkg)
+		cmdStr = fmt.Sprintf("sudo DEBIAN_FRONTEND=noninteractive apt-get install -yq %s", resolvedPkg)
 	case "dnf":
-		cmdStr = fmt.Sprintf("sudo dnf install -y %s", resolvedPkg)
+		cmdStr = fmt.Sprintf("sudo dnf install -yq %s", resolvedPkg)
 	case "brew", "homebrew":
-		cmdStr = fmt.Sprintf("NONINTERACTIVE=1 brew install %s", resolvedPkg)
+		cmdStr = fmt.Sprintf("NONINTERACTIVE=1 brew install --quiet %s", resolvedPkg)
 	case "macports":
-		cmdStr = fmt.Sprintf("sudo port -N install %s", resolvedPkg)
+		cmdStr = fmt.Sprintf("sudo port -q install %s", resolvedPkg)
 	case "pacman":
-		cmdStr = fmt.Sprintf("sudo pacman -S --noconfirm %s", resolvedPkg)
+		cmdStr = fmt.Sprintf("sudo pacman -S --noconfirm -q %s", resolvedPkg)
 	}
 
 	if cmdStr == "" {
