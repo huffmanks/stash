@@ -138,7 +138,7 @@ func installSystemPkgs(ctx context.Context, c *config.Config, dryRun bool, progr
 
 		if err != nil {
 			if !slices.Contains(*failedPkgs, pkg) {
-				*failedPkgs = append(*failedPkgs, pkg)
+				*failedPkgs = append(*failedPkgs, fmt.Sprintf("%s: %v", pkg, err))
 			}
 			progress.Advance(1, fmt.Sprintf("❌ [%s]: failed", pkg))
 		} else {
@@ -182,7 +182,7 @@ func syncGitRepo(ctx context.Context, pkg, repoURL, targetPath string, dryRun bo
 		msg := fmt.Sprintf("❌ [ERROR]: git is not installed; %s", repoURL)
 		progress.Message(msg)
 		time.Sleep(time.Millisecond * 100)
-		*failed = append(*failed, pkg)
+		*failed = append(*failed, fmt.Sprintf("%s: %v", pkg, err))
 		progress.Advance(1, fmt.Sprintf("❌ [%s]: failed", pkg))
 		return fmt.Errorf("%s", msg)
 	}
@@ -191,7 +191,7 @@ func syncGitRepo(ctx context.Context, pkg, repoURL, targetPath string, dryRun bo
 		progress.Message(fmt.Sprintf("🔄 Updating %s...", pkg))
 		cmdStr := fmt.Sprintf("git -C %s pull --quiet", targetPath)
 		if err := utils.RunCmd(ctx, cmdStr, dryRun, progress); err != nil {
-			*failed = append(*failed, pkg)
+			*failed = append(*failed, fmt.Sprintf("%s: %v", pkg, err))
 			progress.Advance(1, fmt.Sprintf("❌ [%s]: failed", pkg))
 			return err
 		}
@@ -206,7 +206,7 @@ func syncGitRepo(ctx context.Context, pkg, repoURL, targetPath string, dryRun bo
 			msg := fmt.Sprintf("❌ [FAILED]: to create directory: %s", parentDir)
 			progress.Message(msg)
 			time.Sleep(time.Millisecond * 100)
-			*failed = append(*failed, pkg)
+			*failed = append(*failed, fmt.Sprintf("%s: %v", pkg, err))
 			progress.Advance(1, fmt.Sprintf("❌ [%s]: failed", pkg))
 			return fmt.Errorf("%s", msg)
 		}
@@ -215,7 +215,7 @@ func syncGitRepo(ctx context.Context, pkg, repoURL, targetPath string, dryRun bo
 	progress.Message(fmt.Sprintf("📦 Installing %s...", pkg))
 	cmdStr := fmt.Sprintf("git clone --quiet --depth 1 %s %s", repoURL, targetPath)
 	if err := utils.RunCmd(ctx, cmdStr, dryRun, progress); err != nil {
-		*failed = append(*failed, pkg)
+		*failed = append(*failed, fmt.Sprintf("%s: %v", pkg, err))
 		progress.Advance(1, fmt.Sprintf("❌ [%s]: failed", pkg))
 		return err
 	}
@@ -327,7 +327,7 @@ func ensureMacOSPrereqs(ctx context.Context, pm string, dryRun bool, progress *t
 		} else {
 			cmdErr := utils.RunCmd(ctx, "xcode-select --install", dryRun, progress)
 			if cmdErr != nil {
-				*failedPkgs = append(*failedPkgs, "xcode")
+				*failedPkgs = append(*failedPkgs, fmt.Sprintf("xcode: %v", cmdErr))
 			} else {
 				*installedPkgs = append(*installedPkgs, "xcode")
 			}
@@ -342,7 +342,7 @@ func ensureMacOSPrereqs(ctx context.Context, pm string, dryRun bool, progress *t
 			cmdErr := utils.RunCmd(ctx, `/bin/bash -c "$(curl -fsSL https://raw.githubusercontent.com/Homebrew/install/HEAD/install.sh)"`, dryRun, progress)
 
 			if cmdErr != nil {
-				*failedPkgs = append(*failedPkgs, "homebrew")
+				*failedPkgs = append(*failedPkgs, fmt.Sprintf("homebrew: %v", cmdErr))
 			} else {
 				*installedPkgs = append(*installedPkgs, "homebrew")
 			}
@@ -354,7 +354,7 @@ func ensureMacOSPrereqs(ctx context.Context, pm string, dryRun bool, progress *t
 			cmdErr := installMacPorts(ctx, dryRun, progress)
 
 			if cmdErr != nil {
-				*failedPkgs = append(*failedPkgs, "macports")
+				*failedPkgs = append(*failedPkgs, fmt.Sprintf("macports: %v", cmdErr))
 			} else {
 				*installedPkgs = append(*installedPkgs, "macports")
 			}

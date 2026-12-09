@@ -265,7 +265,7 @@ func RunPrompts(ctx context.Context, dryRun bool, version string) (*config.Confi
 			}
 
 			if conf.Operation == "install" {
-				rows = append(rows, []string{"Installing with", utils.Style(conf.PackageManager, "bold", "cyan")})
+				rows = append(rows, []string{"Package manager", utils.Style(conf.PackageManager, "bold", "cyan")})
 			}
 
 			if conf.Operation == "configure" {

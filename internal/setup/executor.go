@@ -64,7 +64,7 @@ func ExecuteSetup(ctx context.Context, c *config.Config, dryRun bool) error {
 				}
 			}
 
-			if hasPlugin && !slices.Contains(c.SelectedPkgs, "zsh") {
+			if hasPlugin && !slices.Contains(c.SelectedPkgs, "zsh") && !utils.CommandExists("zsh") {
 				c.SelectedPkgs = append(c.SelectedPkgs, "zsh")
 				extraPkgs++
 			}
@@ -117,9 +117,34 @@ func ExecuteSetup(ctx context.Context, c *config.Config, dryRun bool) error {
 		}
 
 		if len(failedPkgs) > 0 {
-			tap.Outro(fmt.Sprintf("❌ [FAILED]: %d packages\n\n   %s",
+			failedGroups := make(map[string][]string)
+			var errorOrder []string
+
+			for _, failure := range failedPkgs {
+				pkg, errMsg, ok := strings.Cut(failure, ": ")
+				if !ok {
+					pkg = failure
+					errMsg = "Unknown error"
+				}
+
+				if _, exists := failedGroups[errMsg]; !exists {
+					errorOrder = append(errorOrder, errMsg)
+				}
+				failedGroups[errMsg] = append(failedGroups[errMsg], pkg)
+			}
+
+			var sections []string
+			for _, errMsg := range errorOrder {
+				sections = append(sections, fmt.Sprintf(
+					"   %s\n      - %s",
+					errMsg,
+					strings.Join(failedGroups[errMsg], "\n      - "),
+				))
+			}
+
+			tap.Outro(fmt.Sprintf("❌ [FAILED]: %d packages\n\n%s",
 				len(failedPkgs),
-				strings.Join(failedPkgs, ", ")))
+				strings.Join(sections, "\n\n")))
 		} else {
 			tap.Outro("🎉 [COMPLETE]: All operations finished successfully.")
 		}
