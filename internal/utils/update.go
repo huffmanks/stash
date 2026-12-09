@@ -4,6 +4,7 @@ import (
 	"archive/tar"
 	"compress/gzip"
 	"context"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -32,10 +33,6 @@ func HandleUpdate(ctx context.Context, banner string, force bool, latest string)
 			tap.Outro(Style("🛑 [ABORTED]: stash remains installed.", "orange"))
 			return nil
 		}
-	}
-
-	if err := PromptForSudo(ctx, "❌ [ERROR]: sudo authentication failed.", true); err != nil {
-		return err
 	}
 
 	spinner := tap.NewSpinner(tap.SpinnerOptions{
@@ -169,10 +166,21 @@ func HandleUpdate(ctx context.Context, banner string, force bool, latest string)
 	}
 
 	for _, legacyPath := range legacyPaths {
-		if _, err := os.Stat(legacyPath); err == nil {
-			if err := os.Remove(legacyPath); err != nil {
-				_ = exec.Command("sudo", "rm", "-f", legacyPath).Run()
-			}
+		err := os.Remove(legacyPath)
+		if err == nil || errors.Is(err, os.ErrNotExist) {
+			continue
+		}
+
+		if !errors.Is(err, os.ErrPermission) {
+			return fmt.Errorf("removing legacy binary %s: %w", legacyPath, err)
+		}
+
+		if err := PromptForSudo(ctx, "❌ [ERROR]: sudo authentication failed.", true); err != nil {
+			return err
+		}
+
+		if err := exec.CommandContext(ctx, "sudo", "rm", "-f", "--", legacyPath).Run(); err != nil {
+			return fmt.Errorf("removing legacy binary with sudo %s: %w", legacyPath, err)
 		}
 	}
 

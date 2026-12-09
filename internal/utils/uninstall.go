@@ -2,6 +2,7 @@ package utils
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"os"
 	"os/user"
@@ -15,14 +16,11 @@ import (
 func HandleUninstall(ctx context.Context, banner string) error {
 	tap.Intro(banner)
 
-	var initialValue *string
-	var noValue = "no"
-
-	initialValue = &noValue
+	noValue := "no"
 
 	confirmed := tap.Select(ctx, tap.SelectOptions[string]{
 		Message:      "Are you sure you want to uninstall?",
-		InitialValue: initialValue,
+		InitialValue: &noValue,
 		Options: []tap.SelectOption[string]{
 			{Value: "yes", Label: "Yes", Hint: "May require root privileges"},
 			{Value: "no", Label: "No"},
@@ -50,22 +48,17 @@ func HandleUninstall(ctx context.Context, banner string) error {
 
 	var targets []string
 	var formattedTargets []string
-	needsSudo := false
-	seen := make(map[string]bool)
+	seen := make(map[string]struct{})
 
 	for _, path := range candidatePaths {
-		if seen[path] {
+		if _, exists := seen[path]; exists {
 			continue
 		}
-		seen[path] = true
+		seen[path] = struct{}{}
 
 		if _, err := os.Stat(path); err == nil {
 			targets = append(targets, path)
 			formattedTargets = append(formattedTargets, Style(fmt.Sprintf("• %s", path), "cyan"))
-
-			if !strings.HasPrefix(path, homeDir) {
-				needsSudo = true
-			}
 		}
 	}
 
@@ -82,17 +75,22 @@ func HandleUninstall(ctx context.Context, banner string) error {
 		Style(fmt.Sprintf("• %s", configDir), "cyan"),
 	)
 
-	if needsSudo {
-		command := append([]string{"rm", "-f", "--"}, targets...)
-		if err := PromptForSudo(ctx, errorMsg, false, command...); err != nil {
-			return err
-		}
-	} else {
-		for _, path := range targets {
-			if err := os.Remove(path); err != nil && !os.IsNotExist(err) {
-				tap.Message(errorMsg)
-				return fmt.Errorf("%s: %w", errorMsg, err)
+	for _, path := range targets {
+		if err := os.Remove(path); err != nil {
+			if errors.Is(err, os.ErrNotExist) {
+				continue
 			}
+
+			if errors.Is(err, os.ErrPermission) {
+				command := []string{"rm", "-f", "--", path}
+				if err := PromptForSudo(ctx, errorMsg, false, command...); err != nil {
+					return err
+				}
+				continue
+			}
+
+			tap.Message(errorMsg)
+			return fmt.Errorf("removing binary %s: %w", path, err)
 		}
 	}
 
@@ -127,5 +125,6 @@ func HandleUninstall(ctx context.Context, banner string) error {
 
 	tap.Outro("✅ [UNINSTALLED]: stash has been removed successfully.")
 	time.Sleep(time.Millisecond * 100)
+
 	return nil
 }
