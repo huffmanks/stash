@@ -52,6 +52,10 @@ func RunPrompts(ctx context.Context, dryRun bool, version string) (*config.Confi
 				Options:      options,
 			})
 
+			if ctx.Err() != nil {
+				return nil, ctx.Err()
+			}
+
 			savedConf.Operation = conf.Operation
 			savedConf.Save()
 
@@ -80,6 +84,10 @@ func RunPrompts(ctx context.Context, dryRun bool, version string) (*config.Confi
 						},
 					})
 
+					if ctx.Err() != nil {
+						return nil, ctx.Err()
+					}
+
 					if conf.PackageManager == "back" {
 						step = 1
 						break
@@ -94,7 +102,7 @@ func RunPrompts(ctx context.Context, dryRun bool, version string) (*config.Confi
 						continue
 					}
 
-					step = 4
+					step = 5
 					break
 				}
 
@@ -111,6 +119,11 @@ func RunPrompts(ctx context.Context, dryRun bool, version string) (*config.Confi
 						Message:      "Skip ahead and use previously saved configuration settings?",
 						InitialValue: savedConf.SkipConfigure,
 					})
+
+					if ctx.Err() != nil {
+						return nil, ctx.Err()
+					}
+
 					conf.SkipConfigure = skipConfigure
 
 					if skipConfigure {
@@ -124,24 +137,8 @@ func RunPrompts(ctx context.Context, dryRun bool, version string) (*config.Confi
 					}
 				}
 
-				options := []tap.SelectOption[string]{
-					{Value: ".zshrc", Label: ".zshrc"},
-					{Value: ".zprofile", Label: ".zprofile"},
-					{Value: ".gitconfig", Label: ".gitconfig", Hint: "Requires name and email"},
-					{Value: ".gitignore", Label: ".gitignore"},
-				}
-
-				conf.BuildFiles = tap.MultiSelect(ctx, tap.MultiSelectOptions[string]{
-					Message:       "What do you want built?",
-					Options:       options,
-					InitialValues: savedConf.BuildFiles,
-				})
-
-				if len(conf.BuildFiles) == 0 {
-					tap.Message(utils.Style("At least one file must be selected!", "orange"))
-					continue
-				}
 				step = 3
+				continue
 			}
 
 			if conf.Operation == "preset" {
@@ -164,7 +161,17 @@ func RunPrompts(ctx context.Context, dryRun bool, version string) (*config.Confi
 					Options: options,
 				})
 
-				step = 5
+				if ctx.Err() != nil {
+					return nil, ctx.Err()
+				}
+
+				if len(conf.Presets) == 0 {
+					fmt.Print("\033[6A\033[J")
+					tap.Message(utils.Style("At least one preset must be selected!", "orange"))
+					continue
+				}
+
+				step = 6
 				continue
 			}
 
@@ -174,14 +181,47 @@ func RunPrompts(ctx context.Context, dryRun bool, version string) (*config.Confi
 					InitialValue: false,
 				})
 
+				if ctx.Err() != nil {
+					return nil, ctx.Err()
+				}
+
 				if !conf.Confirm {
-					tap.Outro(utils.Style("🛑 [ABORTED]: No actions performed.", "orange"))
+					tap.Outro(utils.Style("🛑 [ABORTED]: Operation canceled.", "orange"))
 					return nil, nil
 				}
 
-				step = 6
+				step = 7
 			}
+
 		case 3:
+
+			options := []tap.SelectOption[string]{
+				{Value: ".zshrc", Label: ".zshrc"},
+				{Value: ".zprofile", Label: ".zprofile"},
+				{Value: ".gitconfig", Label: ".gitconfig", Hint: "Requires name and email"},
+				{Value: ".gitignore", Label: ".gitignore"},
+			}
+
+			conf.BuildFiles = tap.MultiSelect(ctx, tap.MultiSelectOptions[string]{
+				Message:       "What do you want built?",
+				Options:       options,
+				InitialValues: savedConf.BuildFiles,
+			})
+
+			if ctx.Err() != nil {
+				return nil, ctx.Err()
+			}
+
+			if len(conf.BuildFiles) == 0 {
+				fmt.Print("\033[6A\033[J")
+				tap.Message(utils.Style("At least one file must be selected!", "orange"))
+				continue
+			}
+
+			step = 4
+			continue
+
+		case 4:
 			if slices.Contains(conf.BuildFiles, ".gitconfig") {
 				conf.GitName = tap.Text(ctx, tap.TextOptions{
 					Message:      "Git Name:",
@@ -194,6 +234,11 @@ func RunPrompts(ctx context.Context, dryRun bool, version string) (*config.Confi
 						return nil
 					},
 				})
+
+				if ctx.Err() != nil {
+					return nil, ctx.Err()
+				}
+
 				conf.GitEmail = tap.Text(ctx, tap.TextOptions{
 					Message:      "Git Email:",
 					Placeholder:  "email@example.com",
@@ -208,18 +253,27 @@ func RunPrompts(ctx context.Context, dryRun bool, version string) (*config.Confi
 						return nil
 					},
 				})
+
+				if ctx.Err() != nil {
+					return nil, ctx.Err()
+				}
+
 				conf.GitBranch = tap.Text(ctx, tap.TextOptions{
 					Message:      "Default Branch:",
 					DefaultValue: "main",
 					Placeholder:  "main",
 					InitialValue: savedConf.GitBranch,
 				})
+
+				if ctx.Err() != nil {
+					return nil, ctx.Err()
+				}
 			}
-			step = 4
-		case 4:
+			step = 5
+		case 5:
 
 			if conf.Operation == "configure" && !slices.Contains(conf.BuildFiles, ".zshrc") {
-				step = 5
+				step = 6
 				continue
 			}
 
@@ -270,13 +324,17 @@ func RunPrompts(ctx context.Context, dryRun bool, version string) (*config.Confi
 					InitialValues: initial,
 				})
 
+				if ctx.Err() != nil {
+					return nil, ctx.Err()
+				}
+
 				conf.SelectedPkgs = append(conf.SelectedPkgs, selected...)
 
 			}
 
-			step = 5
+			step = 6
 			continue
-		case 5:
+		case 6:
 			headers := []string{"Summary", ""}
 			rows := [][]string{
 				{"Operation", utils.Style(conf.Operation, "bold", "cyan")},
@@ -329,8 +387,12 @@ func RunPrompts(ctx context.Context, dryRun bool, version string) (*config.Confi
 					InitialValue: conf.SkipConfigure,
 				})
 
+				if ctx.Err() != nil {
+					return nil, ctx.Err()
+				}
+
 				if !conf.Confirm {
-					tap.Outro(utils.Style("🛑 [ABORTED]: No actions performed.", "orange"))
+					tap.Outro(utils.Style("🛑 [ABORTED]: Operation canceled.", "orange"))
 					return nil, nil
 				}
 			} else {
@@ -346,18 +408,22 @@ func RunPrompts(ctx context.Context, dryRun bool, version string) (*config.Confi
 					InitialValue: true,
 				})
 
+				if ctx.Err() != nil {
+					return nil, ctx.Err()
+				}
+
 				if !conf.StartOver {
-					tap.Outro(utils.Style("🛑 [ABORTED]: No actions performed.", "orange"))
+					tap.Outro(utils.Style("🛑 [ABORTED]: Operation canceled.", "orange"))
 					return nil, nil
 				}
 
-				conf.SelectedPkgs = []string{}
+				conf = &config.Config{}
 				step = 1
 				continue
 			}
 
 			step++
-		case 6:
+		case 7:
 			goto end
 		}
 	}

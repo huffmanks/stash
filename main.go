@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"errors"
 	"flag"
 	"fmt"
 	"os"
@@ -13,6 +14,7 @@ import (
 	"github.com/huffmanks/stash/internal/setup"
 	"github.com/huffmanks/stash/internal/ui"
 	"github.com/huffmanks/stash/internal/utils"
+	"github.com/yarlson/tap"
 	"golang.org/x/term"
 )
 
@@ -26,7 +28,8 @@ func runMain() int {
 	defer restoreTerminal()
 
 	if err := run(ctx); err != nil {
-		if ctx.Err() != nil {
+		if ctx.Err() != nil || errors.Is(err, context.Canceled) {
+			tap.Outro(utils.Style("🛑 [ABORTED]: Operation canceled.", "orange"))
 			return 130
 		}
 
@@ -99,7 +102,7 @@ func run(ctx context.Context) error {
 		description := fmt.Sprintf("Current version: [%s]", utils.Style(config.Version, "bold", "green"))
 		banner := ui.DisplayBanner("Update", description)
 
-		return utils.HandleUpdate(ctx, banner, *force, latest)
+		return utils.HandleUpdate(ctx, banner, *force, config.Version, latest)
 
 	case "uninstall":
 		title := fmt.Sprintf("Uninstalling stash: [%s]", utils.Style(config.Version, "bold", "green"))

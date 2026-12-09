@@ -19,7 +19,7 @@ import (
 	"github.com/yarlson/tap"
 )
 
-func HandleUpdate(ctx context.Context, banner string, force bool, latest string) error {
+func HandleUpdate(ctx context.Context, banner string, force bool, currentVersion string, latest string) error {
 	tap.Intro(banner)
 
 	if !force {
@@ -30,7 +30,13 @@ func HandleUpdate(ctx context.Context, banner string, force bool, latest string)
 		})
 
 		if !confirmed {
-			tap.Outro(Style("🛑 [ABORTED]: stash remains installed.", "orange"))
+			msg := fmt.Sprintf(
+				"%s [%s] %s",
+				Style("🛑 [ABORTED]: stash version", "orange"),
+				Style(currentVersion, "bold", "green"),
+				Style("remains installed.", "bold", "orange"),
+			)
+			tap.Outro(msg)
 			return nil
 		}
 	}
