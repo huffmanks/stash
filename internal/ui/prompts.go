@@ -65,24 +65,42 @@ func RunPrompts(ctx context.Context, dryRun bool, version string) (*config.Confi
 				} else {
 					initialPM = &detectedPM
 				}
-				conf.PackageManager = tap.Select(ctx, tap.SelectOptions[string]{
-					Message:      "Select your package manager:",
-					InitialValue: initialPM,
-					Options: []tap.SelectOption[string]{
-						{Value: "back", Label: "⬅ Back"},
-						{Value: "apk", Label: "apk", Hint: "Alpine"},
-						{Value: "apt", Label: "apt", Hint: "Debian, Ubuntu"},
-						{Value: "dnf", Label: "dnf", Hint: "Fedora, RHEL, AlmaLinux"},
-						{Value: "homebrew", Label: "homebrew", Hint: "macOS, Linux"},
-						{Value: "macports", Label: "macports", Hint: "macOS"},
-						{Value: "pacman", Label: "pacman", Hint: "Arch Linux"},
-					},
-				})
+				for {
+					conf.PackageManager = tap.Select(ctx, tap.SelectOptions[string]{
+						Message:      "Select your package manager:",
+						InitialValue: initialPM,
+						Options: []tap.SelectOption[string]{
+							{Value: "back", Label: "⬅ Back"},
+							{Value: "apk", Label: "apk", Hint: "Alpine"},
+							{Value: "apt", Label: "apt", Hint: "Debian, Ubuntu"},
+							{Value: "dnf", Label: "dnf", Hint: "Fedora, RHEL, AlmaLinux"},
+							{Value: "homebrew", Label: "homebrew", Hint: "macOS, Linux"},
+							{Value: "macports", Label: "macports", Hint: "macOS"},
+							{Value: "pacman", Label: "pacman", Hint: "Arch Linux"},
+						},
+					})
+
+					if conf.PackageManager == "back" {
+						step = 1
+						break
+					}
+
+					command := utils.ResolvePkgName("binary", conf.PackageManager)
+					if !utils.CommandExists(command) {
+						tap.Message(utils.Style(
+							fmt.Sprintf("❌ [ERROR]: Package manager '%s' was not found in PATH.", conf.PackageManager),
+							"orange",
+						))
+						continue
+					}
+
+					step = 4
+					break
+				}
+
 				if conf.PackageManager == "back" {
-					step = 1
 					continue
 				}
-				step = 4
 				continue
 			}
 

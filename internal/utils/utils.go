@@ -17,35 +17,18 @@ import (
 )
 
 func DetectPackageManager() string {
+	managers := []string{}
+
 	switch runtime.GOOS {
 	case "darwin":
-		if _, err := exec.LookPath("brew"); err == nil {
-			return "homebrew"
-		}
-		if _, err := exec.LookPath("port"); err == nil {
-			return "macports"
-		}
-
+		managers = []string{"homebrew", "macports"}
 	case "linux":
-		managers := []struct {
-			name string
-			bin  string
-		}{
-			{name: "brew"},
-			{name: "apk"},
-			{name: "apt", bin: "apt-get"},
-			{name: "pacman"},
-			{name: "dnf"},
-		}
+		managers = []string{"apk", "apt", "dnf", "homebrew", "pacman"}
+	}
 
-		for _, pm := range managers {
-			bin := pm.bin
-			if bin == "" {
-				bin = pm.name
-			}
-			if _, err := exec.LookPath(bin); err == nil {
-				return pm.name
-			}
+	for _, pm := range managers {
+		if CommandExists(pm) {
+			return pm
 		}
 	}
 
@@ -212,15 +195,24 @@ func DeleteFiles(dryRun bool, spinner *tap.Spinner) config.DeleteResult {
 }
 
 var pkgOverrides = map[string]map[string]string{
+	"apt": {
+		"binary": "apt-get",
+	},
 	"fd": {
 		"apt":    "fd-find",
 		"dnf":    "fd-find",
 		"binary": "fdfind",
 	},
+	"homebrew": {
+		"binary": "brew",
+	},
 	"java-android-studio": {
 		"brew":     "--cask zulu@17",
 		"homebrew": "--cask zulu@17",
 		"macports": "openjdk17-zulu",
+	},
+	"macports": {
+		"binary": "port",
 	},
 	"nvm": {
 		"path": "~/.nvm",
