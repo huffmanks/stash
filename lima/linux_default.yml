@@ -1,0 +1,28 @@
+minimumLimaVersion: 2.3.0
+
+cpus: 2
+memory: 4GiB
+disk: 8GiB
+
+user:
+  shell: /bin/zsh
+
+provision:
+  - mode: system
+    script: |
+      #!/bin/bash
+      set -euo pipefail
+
+      if command -v apt-get >/dev/null 2>&1; then
+        export DEBIAN_FRONTEND=noninteractive
+        export APT_LISTCHANGES_FRONTEND=none
+        apt-get update -qq
+        apt-get install -y -qq zsh
+      elif command -v dnf >/dev/null 2>&1; then
+        dnf install -y -q zsh
+      fi
+
+      if command -v zsh >/dev/null 2>&1 && command -v limactl >/dev/null 2>&1; then
+        echo "autoload -U compinit; compinit" >> ~/.zshrc
+        zsh -c 'limactl completion zsh > "${fpath[1]}/_limactl"'
+      fi

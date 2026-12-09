@@ -1,0 +1,20 @@
+minimumLimaVersion: 2.3.0
+
+provision:
+  - mode: user
+    script: |
+      #!/bin/bash
+      set -euo pipefail
+
+      binary="$(find /home /Users /Volumes -type f -name "stash*" -print -quit 2>/dev/null || true)"
+      if [ -z "$binary" ] || [ ! -f "$binary" ]; then
+        echo "stash binary not found"
+        exit 1
+      fi
+
+      mkdir -p "$HOME/.local/bin"
+      ln -sfn "$binary" "$HOME/.local/bin/stash"
+
+      touch "$HOME/.zshrc"
+      grep -Fqx 'export PATH="$HOME/.local/bin:$PATH"' "$HOME/.zshrc" ||
+        echo 'export PATH="$HOME/.local/bin:$PATH"' >> "$HOME/.zshrc"

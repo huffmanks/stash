@@ -127,8 +127,8 @@ install_zsh() {
     fi
 
     if command -v apt-get >/dev/null 2>&1; then
-        $SUDO_CMD env DEBIAN_FRONTEND=noninteractive apt-get -q update && \
-        $SUDO_CMD env DEBIAN_FRONTEND=noninteractive apt-get -y -q \
+        $SUDO_CMD env DEBIAN_FRONTEND=noninteractive apt-get -qq update && \
+        $SUDO_CMD env DEBIAN_FRONTEND=noninteractive apt-get -y -qq \
             -o Dpkg::Options::=--force-confdef \
             -o Dpkg::Options::=--force-confold \
             install zsh

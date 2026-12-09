@@ -1,0 +1,46 @@
+minimumLimaVersion: 2.3.0
+
+base:
+  - ./default.yml
+  - template:_images/macos-15
+
+cpus: 4
+memory: 8GiB
+disk: 40GiB
+
+osOpts:
+  Darwin:
+    suppressFirstLoginSetup: true
+
+user:
+  shell: /bin/zsh
+
+provision:
+  - mode: data
+    path: /usr/local/bin/lima-sudo-askpass.sh
+    permissions: 0755
+    content: |
+      #!/bin/sh
+      set -eu
+
+      cat "$HOME/password"
+
+  - mode: user
+    script: |
+      #!/bin/bash
+      set -euo pipefail
+
+      [ -e /opt/homebrew ] && exit 0
+      curl -o homebrew-install.sh -fsSL https://raw.githubusercontent.com/Homebrew/install/HEAD/install.sh
+      SUDO_ASKPASS=/usr/local/bin/lima-sudo-askpass.sh NONINTERACTIVE=1 /bin/bash homebrew-install.sh
+      rm -f homebrew-install.sh
+
+      echo >> ~/.zprofile
+      echo 'eval "$(/opt/homebrew/bin/brew shellenv zsh)"' >> ~/.zprofile
+      echo >> ~/.bash_profile
+      echo 'eval "$(/opt/homebrew/bin/brew shellenv bash)"' >> ~/.bash_profile
+
+      if command -v zsh >/dev/null 2>&1 && command -v brew >/dev/null 2>&1 && command -v limactl >/dev/null 2>&1; then
+        echo "autoload -U compinit; compinit" >> ~/.zshrc
+        limactl completion zsh > "$(brew --prefix)/share/zsh/site-functions/_limactl"
+      fi

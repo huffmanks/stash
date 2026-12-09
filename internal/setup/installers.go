@@ -27,7 +27,7 @@ func installSystemPkgs(ctx context.Context, c *config.Config, dryRun bool, progr
 			return err
 		}
 	case "apt":
-		if err := utils.SyncPackageManager(ctx, c.PackageManager, "sudo DEBIAN_FRONTEND=noninteractive apt-get -q update", "apt update", dryRun, progress); err != nil {
+		if err := utils.SyncPackageManager(ctx, c.PackageManager, "sudo DEBIAN_FRONTEND=noninteractive apt-get -qq update", "apt update", dryRun, progress); err != nil {
 			return err
 		}
 	case "pacman":
@@ -159,7 +159,7 @@ func installViaPM(ctx context.Context, pm, pkg string, dryRun bool, progress *ta
 	case "apk":
 		cmdStr = fmt.Sprintf("sudo apk add -q %s", resolvedPkg)
 	case "apt":
-		cmdStr = fmt.Sprintf("sudo DEBIAN_FRONTEND=noninteractive apt-get install -yq %s", resolvedPkg)
+		cmdStr = fmt.Sprintf("sudo DEBIAN_FRONTEND=noninteractive apt-get install -y -qq %s", resolvedPkg)
 	case "dnf":
 		cmdStr = fmt.Sprintf("sudo dnf install -yq %s", resolvedPkg)
 	case "brew", "homebrew":

@@ -1,0 +1,6 @@
+minimumLimaVersion: 2.3.0
+
+base:
+  - ./default.yml
+  - ./linux_default.yml
+  - template:_images/oraclelinux-10

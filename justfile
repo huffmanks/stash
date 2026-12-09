@@ -9,7 +9,6 @@ ldflags := "-s -w -X github.com/huffmanks/" + binary_name + "/internal/config.Ve
 
 vm_base := binary_name + "-base-"
 vm_test := binary_name + "-test-"
-vm_disk := "40"
 
 macos_version := "15"
 
@@ -57,30 +56,20 @@ vm-build target="debian" arch="arm64":
     just _build-test {{target}} {{arch}}
 
     limactl stop "$base" 2>/dev/null || true
+    limactl unprotect "$base" 2>/dev/null || true
     limactl delete -f "$base" 2>/dev/null || true
 
-    if [ "{{target}}" = "macos" ]; then
-        limactl start \
-            --name="$base" \
-            --arch="$lima_arch" \
-            --cpus="4" \
-            --memory="8" \
-            --disk="40" \
-            --mount-only "$mount_path" \
-            --set='.osOpts.Darwin.suppressFirstLoginSetup = true' \
-            -y "template:{{target}}-{{macos_version}}"
-    else
-        limactl start \
-            --name="$base" \
-            --arch="$lima_arch" \
-            --cpus="2" \
-            --memory="4" \
-            --disk="8" \
-            --mount-only "$mount_path" \
-            -y "template:{{target}}"
-    fi
+    case "{{target}}" in
+        macos) config_file="lima/macos_15-base.yml" ;;
+        debian|fedora|oracle|ubuntu) config_file="lima/linux_{{target}}-base.yml" ;;
+        *) echo "Unsupported target: {{target}}"; exit 1 ;;
+    esac
 
-    just _vm-provision {{target}} {{arch}}
+    limactl start \
+        --name="$base" \
+        --set=".arch = \"$lima_arch\"" \
+        --set=".mounts = [{\"location\": \"$mount_path\", \"writable\": false}]" \
+        -y "$config_file"
 
     limactl stop "$base"
     limactl protect "$base"
@@ -174,6 +163,7 @@ vm-clean scope="working":
 
                 echo "Deleting VM: $name"
                 limactl stop "$name" 2>/dev/null || true
+                limactl unprotect "$name" 2>/dev/null || true
                 limactl delete -f "$name"
                 ;;
         esac
@@ -202,35 +192,3 @@ _require-base target arch:
         echo "Base VM not found. Run: just vm-build {{target}} {{arch}}"; \
         exit 1; \
     fi
-
-# Provision VM
-[script]
-_vm-provision target arch:
-    base="{{vm_base}}{{target}}-{{arch}}"
-
-    limactl shell "$base" -- sh -c '
-        set -e
-
-        binary="$(find /home /Users /Volumes -type f -name "{{binary_name}}-{{target}}-{{arch}}" -print -quit 2>/dev/null)"
-
-        if [ ! -f "$binary" ]; then
-            echo "stash binary not found: $binary"
-            exit 1
-        fi
-
-        guest_user="$(id -un)"
-
-        if [ "{{target}}" = "debian" ]; then
-            sudo apt-get update
-            sudo DEBIAN_FRONTEND=noninteractive apt-get install -y zsh
-        elif [ "{{target}}" = "oracle" ] || [ "{{target}}" = "fedora" ]; then
-            sudo dnf install -y zsh
-        fi
-
-        mkdir -p "$HOME/.local/bin"
-        ln -sfn "$binary" "$HOME/.local/bin/stash"
-
-        touch "$HOME/.zshrc"
-        grep -Fqx 'export PATH="$HOME/.local/bin:$PATH"' "$HOME/.zshrc" ||
-            echo 'export PATH="$HOME/.local/bin:$PATH"' >> "$HOME/.zshrc"
-    '
