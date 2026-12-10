@@ -13,6 +13,8 @@ provision:
       #!/bin/bash
       set -euo pipefail
 
+      echo "{{.User}}:changeme" | chpasswd
+
       if command -v apt-get >/dev/null 2>&1; then
         export DEBIAN_FRONTEND=noninteractive
         export APT_LISTCHANGES_FRONTEND=none
@@ -25,6 +27,7 @@ provision:
       fi
 
       if command -v zsh >/dev/null 2>&1 && command -v limactl >/dev/null 2>&1; then
-        echo "autoload -U compinit; compinit" >> ~/.zshrc
+        echo "autoload -U compinit; compinit" >> "{{.Home}}/.zshrc"
         zsh -c 'limactl completion zsh > "${fpath[1]}/_limactl"'
+        chown "{{.User}}":"{{.User}}" "{{.Home}}/.zshrc"
       fi

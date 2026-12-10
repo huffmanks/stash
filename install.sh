@@ -125,6 +125,7 @@ install_zsh() {
     if command -v zsh >/dev/null 2>&1; then
         echo
         echo "✨ Zsh is already installed. Skipping installation."
+        echo
         return 0
     fi
 
@@ -176,8 +177,6 @@ case $- in
 esac
 EOF
         fi
-
-        chsh -s "$ZSH_PATH" 2>/dev/null || true
     fi
 fi
 
@@ -203,5 +202,54 @@ echo "✅ stash installed to $INSTALL_DIR/stash"
 if [ -t 1 ]; then
     sleep 1
     echo
-    echo "🔄 Restart your terminal or run 'exec zsh -l' to use zsh."
+    echo "Restart your terminal or run 'exec zsh -l' to use zsh."
+    echo
+fi
+
+detect_package_manager() {
+    if [ "$OS" = "darwin" ]; then
+        if command -v brew >/dev/null 2>&1; then
+            echo "homebrew"
+        elif command -v port >/dev/null 2>&1; then
+            echo "macports"
+        fi
+    else
+        if command -v apt-get >/dev/null 2>&1; then
+            echo "apt"
+        elif command -v dnf >/dev/null 2>&1; then
+            echo "dnf"
+        elif command -v pacman >/dev/null 2>&1; then
+            echo "pacman"
+        fi
+    fi
+}
+
+CONFIG_DIR="$HOME/.config/stash"
+CONFIG_FILE="$CONFIG_DIR/config.json"
+
+if [ ! -f "$CONFIG_FILE" ]; then
+    mkdir -p "$CONFIG_DIR"
+
+    CONFIG_VERSION=$(printf '%s' "$VERSION" | sed 's/\\/\\\\/g; s/"/\\"/g')
+    CONFIG_BINARY_PATH=$(printf '%s' "$INSTALL_DIR/stash" | sed 's/\\/\\\\/g; s/"/\\"/g')
+    CONFIG_PACKAGE_MANAGER=$(detect_package_manager)
+
+    umask 077
+
+    cat > "$CONFIG_FILE" <<EOF
+{
+  "app": "stash",
+  "version": "$CONFIG_VERSION",
+  "binary_path": "$CONFIG_BINARY_PATH",
+  "operation": "install",
+  "package_manager": "$CONFIG_PACKAGE_MANAGER",
+  "build_files": [],
+  "git_name": "",
+  "git_email": "",
+  "git_branch": "",
+  "selected_pkgs": [],
+  "presets": null,
+  "skip_configure": false
+}
+EOF
 fi
