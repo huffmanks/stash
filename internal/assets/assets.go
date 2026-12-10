@@ -2,5 +2,5 @@ package assets
 
 import "embed"
 
-//go:embed all:.dotfiles/.zsh all:.dotfiles/presets all:.dotfiles/git scripts
+//go:embed all:.dotfiles/.zsh all:.dotfiles/presets all:.dotfiles/git
 var Files embed.FS

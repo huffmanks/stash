@@ -13,7 +13,6 @@ import (
 	"strings"
 	"time"
 
-	"github.com/huffmanks/stash/internal/assets"
 	"github.com/huffmanks/stash/internal/config"
 	"github.com/huffmanks/stash/internal/utils"
 	"github.com/yarlson/tap"
@@ -226,29 +225,25 @@ func syncGitRepo(ctx context.Context, pkg, repoURL, targetPath string, dryRun bo
 }
 
 func installDocker(ctx context.Context, dryRun bool, progress *tap.Progress) error {
-	if runtime.GOOS != "linux" {
-		return fmt.Errorf("automated docker installation is only supported on Linux")
-	}
-
-	if dryRun {
-		return utils.RunCmd(ctx, "sudo sh /tmp/get-docker.sh", dryRun, progress)
-	}
-
-	tempScript := filepath.Join(os.TempDir(), "get-docker.sh")
-
-	data, err := assets.Files.ReadFile("scripts/get-docker.sh")
+	tmpDir, err := os.MkdirTemp("", "stash-docker-*")
 	if err != nil {
-		progress.Message(fmt.Sprintf("❌ [ERROR]: Failed to read docker script: %v", err))
-		return fmt.Errorf("read docker script: %w", err)
+		return fmt.Errorf("creating temporary directory: %w", err)
+	}
+	defer os.RemoveAll(tmpDir)
+
+	installer := filepath.Join(tmpDir, "install-docker.sh")
+
+	downloadCmd := fmt.Sprintf("curl -fsSL https://get.docker.com -o %q", installer)
+	if err := utils.RunCmd(ctx, downloadCmd, dryRun, progress); err != nil {
+		return fmt.Errorf("downloading Docker installer: %w", err)
 	}
 
-	if err := os.WriteFile(tempScript, data, 0755); err != nil {
-		progress.Message(fmt.Sprintf("❌ [ERROR]: Failed to write temp script: %v", err))
-		return fmt.Errorf("write temp script: %w", err)
+	installCmd := fmt.Sprintf("sudo sh %q", installer)
+	if err := utils.RunCmd(ctx, installCmd, dryRun, progress); err != nil {
+		return fmt.Errorf("running Docker installer: %w", err)
 	}
-	defer os.Remove(tempScript)
 
-	return utils.RunCmd(ctx, fmt.Sprintf("sudo sh %s", tempScript), dryRun, progress)
+	return nil
 }
 
 func installGo(ctx context.Context, dryRun bool, progress *tap.Progress) error {
