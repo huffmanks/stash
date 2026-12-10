@@ -29,6 +29,10 @@ func HandleUpdate(ctx context.Context, banner string, force bool, currentVersion
 			InitialValue: false,
 		})
 
+		if ctx.Err() != nil {
+			return ctx.Err()
+		}
+
 		if !confirmed {
 			msg := fmt.Sprintf(
 				"%s [%s] %s",
@@ -58,13 +62,19 @@ func HandleUpdate(ctx context.Context, banner string, force bool, currentVersion
 	}
 	defer os.RemoveAll(tmpDir)
 
-	resp, err := http.Get(downloadURL)
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, downloadURL, nil)
+	if err != nil {
+		spinner.Stop("❌ [FAILED]: creating download request.", 2)
+		return fmt.Errorf("creating download request: %w", err)
+	}
+
+	resp, err := http.DefaultClient.Do(req)
 	if err != nil {
 		spinner.Stop(fmt.Sprintf("❌ [FAILED]: downloading release from %s", downloadURL), 2)
 		return fmt.Errorf("downloading release: %w", err)
 	}
-	defer resp.Body.Close()
 
+	defer resp.Body.Close()
 	if resp.StatusCode != http.StatusOK {
 		spinner.Stop(fmt.Sprintf("❌ [FAILED]: downloading release from %s", downloadURL), 2)
 		return fmt.Errorf("download returned HTTP status %s", resp.Status)
@@ -171,7 +181,15 @@ func HandleUpdate(ctx context.Context, banner string, force bool, currentVersion
 		}
 	}
 
+	if ctx.Err() != nil {
+		return ctx.Err()
+	}
+
 	for _, legacyPath := range legacyPaths {
+		if ctx.Err() != nil {
+			return ctx.Err()
+		}
+
 		err := os.Remove(legacyPath)
 		if err == nil || errors.Is(err, os.ErrNotExist) {
 			continue

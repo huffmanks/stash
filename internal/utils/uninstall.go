@@ -27,7 +27,11 @@ func HandleUninstall(ctx context.Context, banner string) error {
 		},
 	})
 
-	if confirmed == "no" {
+	if ctx.Err() != nil {
+		return ctx.Err()
+	}
+
+	if confirmed != "yes" {
 		tap.Outro(Style("🛑 [ABORTED]: stash remains installed.", "orange"))
 		return nil
 	}
@@ -76,6 +80,10 @@ func HandleUninstall(ctx context.Context, banner string) error {
 	)
 
 	for _, path := range targets {
+		if ctx.Err() != nil {
+			return ctx.Err()
+		}
+
 		if err := os.Remove(path); err != nil {
 			if errors.Is(err, os.ErrNotExist) {
 				continue
@@ -92,6 +100,10 @@ func HandleUninstall(ctx context.Context, banner string) error {
 			tap.Message(errorMsg)
 			return fmt.Errorf("removing binary %s: %w", path, err)
 		}
+	}
+
+	if ctx.Err() != nil {
+		return ctx.Err()
 	}
 
 	var configRemoved bool
