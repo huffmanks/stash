@@ -18,24 +18,24 @@ import (
 	"github.com/yarlson/tap"
 )
 
-func installSystemPkgs(ctx context.Context, c *config.Config, dryRun bool, progress *tap.Progress, installedPkgs, updatedPkgs, skippedPkgs, failedPkgs *[]string) error {
+func installSystemPkgs(ctx context.Context, conf *config.Config, dryRun bool, progress *tap.Progress, installedPkgs, updatedPkgs, skippedPkgs, failedPkgs *[]string) error {
 
-	switch c.PackageManager {
+	switch conf.PackageManager {
 	case "macports":
-		if err := utils.SyncPackageManager(ctx, c.PackageManager, "sudo port sync", "macports sync", dryRun, progress); err != nil {
+		if err := utils.SyncPackageManager(ctx, conf.PackageManager, "sudo port sync", "macports sync", dryRun, progress); err != nil {
 			return err
 		}
 	case "apt":
-		if err := utils.SyncPackageManager(ctx, c.PackageManager, "sudo DEBIAN_FRONTEND=noninteractive apt-get -qq update", "apt update", dryRun, progress); err != nil {
+		if err := utils.SyncPackageManager(ctx, conf.PackageManager, "sudo DEBIAN_FRONTEND=noninteractive apt-get -qq update", "apt update", dryRun, progress); err != nil {
 			return err
 		}
 	case "pacman":
-		if err := utils.SyncPackageManager(ctx, c.PackageManager, "sudo pacman -Syu --noconfirm", "pacman update", dryRun, progress); err != nil {
+		if err := utils.SyncPackageManager(ctx, conf.PackageManager, "sudo pacman -Syu --noconfirm", "pacman update", dryRun, progress); err != nil {
 			return err
 		}
 	}
 
-	for _, pkg := range c.SelectedPkgs {
+	for _, pkg := range conf.SelectedPkgs {
 		if err := ctx.Err(); err != nil {
 			return err
 		}
@@ -64,7 +64,7 @@ func installSystemPkgs(ctx context.Context, c *config.Config, dryRun bool, progr
 
 		switch {
 		case pkg == "bat":
-			err = installViaPM(ctx, c.PackageManager, pkg, dryRun, progress)
+			err = installViaPM(ctx, conf.PackageManager, pkg, dryRun, progress)
 			if err == nil && runtime.GOOS == "linux" {
 				if _, batcatErr := exec.LookPath("batcat"); batcatErr == nil {
 					if _, batErr := exec.LookPath("bat"); batErr != nil {
@@ -90,7 +90,7 @@ func installSystemPkgs(ctx context.Context, c *config.Config, dryRun bool, progr
 		case pkg == "go":
 			err = installGo(ctx, dryRun, progress)
 		case pkg == "just":
-			err = installViaPM(ctx, c.PackageManager, pkg, dryRun, progress)
+			err = installViaPM(ctx, conf.PackageManager, pkg, dryRun, progress)
 			if err != nil {
 				progress.Message("⚠️ [just]: Package manager install failed/unavailable. Falling back to GitHub release binary...")
 				time.Sleep(time.Millisecond * 100)
@@ -117,7 +117,7 @@ func installSystemPkgs(ctx context.Context, c *config.Config, dryRun bool, progr
 		case pkg == "uv":
 			err = utils.RunCmd(ctx, "curl -LsSf https://astral.sh/uv/install.sh | sh", dryRun, progress)
 		case pkg == "zsh":
-			err = installViaPM(ctx, c.PackageManager, pkg, dryRun, progress)
+			err = installViaPM(ctx, conf.PackageManager, pkg, dryRun, progress)
 			if err == nil && runtime.GOOS == "linux" {
 				utils.RunCmd(ctx, "sudo chsh -s $(which zsh) $(whoami)", dryRun, progress)
 			}
@@ -128,7 +128,7 @@ func installSystemPkgs(ctx context.Context, c *config.Config, dryRun bool, progr
 			err = syncGitRepo(ctx, pkg, repo, target, dryRun, progress, installedPkgs, updatedPkgs, failedPkgs)
 			continue
 		default:
-			err = installViaPM(ctx, c.PackageManager, pkg, dryRun, progress)
+			err = installViaPM(ctx, conf.PackageManager, pkg, dryRun, progress)
 		}
 
 		if err := ctx.Err(); err != nil {

@@ -18,17 +18,17 @@ import (
 	"github.com/yarlson/tap"
 )
 
-func ExecuteSetup(ctx context.Context, c *config.Config, dryRun bool) error {
+func ExecuteSetup(ctx context.Context, conf *config.Config, dryRun bool) error {
 	if err := ctx.Err(); err != nil {
 		return err
 	}
 
-	if c.Operation == "install" && len(c.SelectedPkgs) == 0 {
+	if conf.Operation == "install" && len(conf.SelectedPkgs) == 0 {
 		tap.Outro(utils.Style("💡 [INFO]: No packages selected to install. Exiting.", "orange"))
 		return nil
 	}
 
-	if c.Operation == "configure" && (len(c.BuildFiles) == 0 || (len(c.SelectedPkgs) == 0 && !slices.ContainsFunc(c.BuildFiles, func(f string) bool { return f != ".zshrc" }))) {
+	if conf.Operation == "configure" && (len(conf.BuildFiles) == 0 || (len(conf.SelectedPkgs) == 0 && !slices.ContainsFunc(conf.BuildFiles, func(f string) bool { return f != ".zshrc" }))) {
 		tap.Outro(utils.Style("💡 [INFO]:  No shell files or packages selected to configure. Exiting.", "orange"))
 		return nil
 	}
@@ -36,7 +36,7 @@ func ExecuteSetup(ctx context.Context, c *config.Config, dryRun bool) error {
 	extraPkgs := 0
 	needsSystemTools := false
 
-	if c.Operation == "install" && len(c.SelectedPkgs) > 0 {
+	if conf.Operation == "install" && len(conf.SelectedPkgs) > 0 {
 
 		if runtime.GOOS == "darwin" {
 			if !utils.CommandExists("xcode-select") {
@@ -44,10 +44,10 @@ func ExecuteSetup(ctx context.Context, c *config.Config, dryRun bool) error {
 				needsSystemTools = true
 			}
 
-			if c.PackageManager == "brew" && !utils.CommandExists("brew") {
+			if conf.PackageManager == "brew" && !utils.CommandExists("brew") {
 				extraPkgs++
 				needsSystemTools = true
-			} else if c.PackageManager == "macports" && !utils.CommandExists("port") {
+			} else if conf.PackageManager == "macports" && !utils.CommandExists("port") {
 				extraPkgs++
 				needsSystemTools = true
 			}
@@ -58,19 +58,19 @@ func ExecuteSetup(ctx context.Context, c *config.Config, dryRun bool) error {
 			hasPlugin := false
 
 			for _, p := range plugins {
-				if slices.Contains(c.SelectedPkgs, p) {
+				if slices.Contains(conf.SelectedPkgs, p) {
 					hasPlugin = true
 					break
 				}
 			}
 
-			if hasPlugin && !slices.Contains(c.SelectedPkgs, "zsh") && !utils.CommandExists("zsh") {
-				c.SelectedPkgs = append(c.SelectedPkgs, "zsh")
+			if hasPlugin && !slices.Contains(conf.SelectedPkgs, "zsh") && !utils.CommandExists("zsh") {
+				conf.SelectedPkgs = append(conf.SelectedPkgs, "zsh")
 				extraPkgs++
 			}
 		}
 
-		pkgCount := len(c.SelectedPkgs) + extraPkgs
+		pkgCount := len(conf.SelectedPkgs) + extraPkgs
 
 		progress := tap.NewProgress(tap.ProgressOptions{
 			Max:   pkgCount,
@@ -87,10 +87,10 @@ func ExecuteSetup(ctx context.Context, c *config.Config, dryRun bool) error {
 		var failedPkgs []string
 
 		if needsSystemTools {
-			ensureMacOSPrereqs(ctx, c.PackageManager, dryRun, progress, &failedPkgs, &installedPkgs)
+			ensureMacOSPrereqs(ctx, conf.PackageManager, dryRun, progress, &failedPkgs, &installedPkgs)
 		}
 
-		if err := installSystemPkgs(ctx, c, dryRun, progress, &installedPkgs, &updatedPkgs, &skippedPkgs, &failedPkgs); err != nil {
+		if err := installSystemPkgs(ctx, conf, dryRun, progress, &installedPkgs, &updatedPkgs, &skippedPkgs, &failedPkgs); err != nil {
 			return err
 		}
 
@@ -154,23 +154,23 @@ func ExecuteSetup(ctx context.Context, c *config.Config, dryRun bool) error {
 		return nil
 	}
 
-	if c.Operation == "configure" && len(c.BuildFiles) > 0 {
+	if conf.Operation == "configure" && len(conf.BuildFiles) > 0 {
 		var created []string
 		zshProcessed := false
 
-		if slices.Contains(c.BuildFiles, ".zshrc") {
+		if slices.Contains(conf.BuildFiles, ".zshrc") {
 			zshProcessed = true
 		}
 
-		if slices.Contains(c.BuildFiles, ".zprofile") {
+		if slices.Contains(conf.BuildFiles, ".zprofile") {
 			zshProcessed = true
 		}
 
 		if zshProcessed {
-			buildZshConfigs(c, runtime.GOOS, runtime.GOARCH, dryRun, &created)
+			buildZshConfigs(conf, runtime.GOOS, runtime.GOARCH, dryRun, &created)
 		}
 
-		if slices.Contains(c.BuildFiles, ".gitignore") {
+		if slices.Contains(conf.BuildFiles, ".gitignore") {
 			gitignoreSpinner := tap.NewSpinner(tap.SpinnerOptions{
 				Delay: time.Millisecond * 100,
 			})
@@ -181,7 +181,7 @@ func ExecuteSetup(ctx context.Context, c *config.Config, dryRun bool) error {
 			copyGitIgnore(dryRun, &created, gitignoreSpinner)
 		}
 
-		if slices.Contains(c.BuildFiles, ".gitconfig") {
+		if slices.Contains(conf.BuildFiles, ".gitconfig") {
 			gitconfigSpinner := tap.NewSpinner(tap.SpinnerOptions{
 				Delay: time.Millisecond * 100,
 			})
@@ -189,12 +189,12 @@ func ExecuteSetup(ctx context.Context, c *config.Config, dryRun bool) error {
 			gitconfigSpinner.Start("Creating .gitconfig...")
 			time.Sleep(time.Millisecond * 100)
 
-			createGitConfig(c, dryRun, &created, gitconfigSpinner)
+			createGitConfig(conf, dryRun, &created, gitconfigSpinner)
 		}
 
-		success, missed := utils.Diff(c.BuildFiles, created)
+		success, missed := utils.Diff(conf.BuildFiles, created)
 		confMsg := fmt.Sprintf("⚙️  [CONFIGURED]: %d packages\n   🗂️  [FILES]: %d created, %d skipped",
-			len(c.SelectedPkgs),
+			len(conf.SelectedPkgs),
 			len(success),
 			len(missed),
 		)
@@ -231,7 +231,7 @@ func ExecuteSetup(ctx context.Context, c *config.Config, dryRun bool) error {
 		return nil
 	}
 
-	if c.Operation == "preset" {
+	if conf.Operation == "preset" {
 		var report PresetReport
 		var failedPresets []string
 
@@ -240,7 +240,7 @@ func ExecuteSetup(ctx context.Context, c *config.Config, dryRun bool) error {
 			return fmt.Errorf("getting working directory: %w", err)
 		}
 
-		for _, name := range c.Presets {
+		for _, name := range conf.Presets {
 			if err := ctx.Err(); err != nil {
 				return err
 			}
@@ -315,7 +315,7 @@ func ExecuteSetup(ctx context.Context, c *config.Config, dryRun bool) error {
 		return nil
 	}
 
-	if c.Operation == "delete" {
+	if conf.Operation == "delete" {
 		spinner := tap.NewSpinner(tap.SpinnerOptions{
 			Delay: time.Millisecond * 100,
 		})
@@ -391,15 +391,15 @@ const gitConfigTmpl = `[init]
     helper = !{{.GHPath}} auth git-credential
 {{end}}`
 
-func createGitConfig(c *config.Config, dryRun bool, created *[]string, spinner *tap.Spinner) {
+func createGitConfig(conf *config.Config, dryRun bool, created *[]string, spinner *tap.Spinner) {
 	spinner.Message(("🔨 [BUILDING]: .gitconfig from template..."))
 	time.Sleep(time.Millisecond * 100)
 
 	ghPath, err := exec.LookPath("gh")
 	if err == nil {
-		c.GHPath = ghPath
+		conf.GHPath = ghPath
 	} else {
-		c.GHPath = ""
+		conf.GHPath = ""
 	}
 
 	tmpl, err := template.New("gitconfig").Parse(gitConfigTmpl)
@@ -410,7 +410,7 @@ func createGitConfig(c *config.Config, dryRun bool, created *[]string, spinner *
 	}
 
 	var buf bytes.Buffer
-	if err := tmpl.Execute(&buf, c); err != nil {
+	if err := tmpl.Execute(&buf, conf); err != nil {
 		spinner.Stop("❌ [FAILED]: creating .gitconfig", 1)
 		time.Sleep(time.Millisecond * 100)
 		return

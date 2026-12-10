@@ -17,9 +17,11 @@ provision:
         export DEBIAN_FRONTEND=noninteractive
         export APT_LISTCHANGES_FRONTEND=none
         apt-get update -qq
-        apt-get install -y -qq zsh
+        apt-get install -y -qq zsh sudo
+        usermod -aG sudo "{{.User}}"
       elif command -v dnf >/dev/null 2>&1; then
-        dnf install -y -q zsh
+        dnf install -y -q zsh sudo
+        usermod -aG wheel "{{.User}}"
       fi
 
       if command -v zsh >/dev/null 2>&1 && command -v limactl >/dev/null 2>&1; then

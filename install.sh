@@ -6,16 +6,30 @@ trap 'exit 1' INT TERM
 REPO="huffmanks/stash"
 APP_NAME="stash"
 FORCE_INSTALL=false
+INSTALL_DIR="$HOME/.local/bin"
 
 while [ $# -gt 0 ]; do
-  case "$1" in
-    -f|--force)
-      FORCE_INSTALL=true
-      ;;
-  esac
-  shift
+    case "$1" in
+        -f|--force)
+            FORCE_INSTALL=true
+            ;;
+        -i|--install-dir)
+            if [ -z "${2:-}" ]; then
+                echo "❌ Missing directory after $1."
+                exit 1
+            fi
+            INSTALL_DIR="$2"
+            shift
+            ;;
+        *)
+            echo "❌ Unknown option: $1"
+            exit 1
+            ;;
+    esac
+    shift
 done
 
+INSTALL_DIR="${INSTALL_DIR/#\~/$HOME}"
 VERSION=$(curl -fsSL "https://api.github.com/repos/${REPO}/releases/latest" | grep '"tag_name":' | sed -E 's/.*"([^"]+)".*/\1/')
 
 if [ -z "$VERSION" ]; then
@@ -50,10 +64,6 @@ fi
 
 BINARY_NAME="${APP_NAME}_${VERSION#v}_${OS}_${ARCH}"
 DOWNLOAD_URL="https://github.com/${REPO}/releases/download/${VERSION}/${BINARY_NAME}.tar.gz"
-
-if [ -z "$INSTALL_DIR" ]; then
-    INSTALL_DIR="$HOME/.local/bin"
-fi
 
 FOUND_BINARIES=$(type -a -p stash 2>/dev/null || true)
 

@@ -73,7 +73,7 @@ var dynamicPkgs = map[string]config.DynamicPackage{
 	},
 }
 
-func buildZshConfigs(c *config.Config, goos, arch string, dryRun bool, created *[]string) {
+func buildZshConfigs(conf *config.Config, goos, arch string, dryRun bool, created *[]string) {
 
 	osFolder := map[string]string{"darwin": "macos"}[goos]
 	if osFolder == "" {
@@ -101,7 +101,7 @@ func buildZshConfigs(c *config.Config, goos, arch string, dryRun bool, created *
 
 	pm := utils.DetectPackageManager()
 
-	if slices.Contains(c.BuildFiles, ".zshrc") {
+	if slices.Contains(conf.BuildFiles, ".zshrc") {
 		zshrcSpinner := tap.NewSpinner(tap.SpinnerOptions{
 			Delay: time.Millisecond * 100,
 		})
@@ -137,7 +137,7 @@ func buildZshConfigs(c *config.Config, goos, arch string, dryRun bool, created *
 		categorize(path.Join(".dotfiles/.zsh", osFolder))
 		categorize(path.Join(".dotfiles/.zsh", osFolder, archFolder))
 
-		slices.Sort(c.SelectedPkgs)
+		slices.Sort(conf.SelectedPkgs)
 
 		searchLevels := []string{
 			path.Join(".dotfiles/.zsh", osFolder, archFolder),
@@ -147,7 +147,7 @@ func buildZshConfigs(c *config.Config, goos, arch string, dryRun bool, created *
 
 		collectFiles := func(subDir string) []string {
 			var collected []string
-			for _, pkg := range c.SelectedPkgs {
+			for _, pkg := range conf.SelectedPkgs {
 				for _, level := range searchLevels {
 					filePath := filepath.Join(level, subDir, pkg+".zsh")
 					if _, err := fs.Stat(assets.Files, filePath); err == nil {
@@ -207,7 +207,7 @@ func buildZshConfigs(c *config.Config, goos, arch string, dryRun bool, created *
 
 		pluginSectionTitle := fmt.Sprintf("Plugins (%s:%s)", displayOS, arch)
 
-		for _, pkg := range c.SelectedPkgs {
+		for _, pkg := range conf.SelectedPkgs {
 			hasDynamic := false
 			if dynPkg, exists := dynamicPkgs[pkg]; exists {
 				if snippet := utils.GenerateSourceSnippet(pkg, dynPkg, goos, pm); snippet != "" {
@@ -256,7 +256,7 @@ func buildZshConfigs(c *config.Config, goos, arch string, dryRun bool, created *
 		time.Sleep(time.Millisecond * 100)
 	}
 
-	if slices.Contains(c.BuildFiles, ".zprofile") {
+	if slices.Contains(conf.BuildFiles, ".zprofile") {
 		zprofileSpinner := tap.NewSpinner(tap.SpinnerOptions{
 			Delay: time.Millisecond * 100,
 		})

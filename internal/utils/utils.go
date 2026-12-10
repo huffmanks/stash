@@ -472,3 +472,23 @@ func SyncPackageManager(ctx context.Context, pkgManager, syncCmd, failLabel stri
 
 	return nil
 }
+
+func ExpandPath(path string) (string, error) {
+	path = strings.TrimSpace(path)
+
+	if path == "~" || strings.HasPrefix(path, "~/") {
+		home, err := os.UserHomeDir()
+		if err != nil {
+			return "", fmt.Errorf("getting home directory: %w", err)
+		}
+
+		path = filepath.Join(home, strings.TrimPrefix(path, "~/"))
+	}
+
+	absPath, err := filepath.Abs(path)
+	if err != nil {
+		return "", fmt.Errorf("resolving path: %w", err)
+	}
+
+	return filepath.Clean(absPath), nil
+}

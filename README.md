@@ -13,19 +13,19 @@ An interactive CLI tool to bootstrap system packages and dynamically build platf
 ## Quick install
 
 ```sh
-curl -sSL https://raw.githubusercontent.com/huffmanks/stash/main/install.sh | bash
+curl -fsSL https://raw.githubusercontent.com/huffmanks/stash/main/install.sh | bash
 ```
 
 ### Force install
 
 ```sh
-curl -sSL https://raw.githubusercontent.com/huffmanks/stash/main/install.sh | bash -s -- --force
+curl -fsSL https://raw.githubusercontent.com/huffmanks/stash/main/install.sh | bash -s -- --force
 ```
 
 ### Custom install directory
 
 ```sh
-curl -sSL https://raw.githubusercontent.com/huffmanks/stash/main/install.sh | INSTALL_DIR=$HOME/bin bash
+curl -fsSL https://raw.githubusercontent.com/huffmanks/stash/main/install.sh | bash -s -- --install-dir /usr/local/bin
 ```
 
 Once installed, simply run the command to start the interactive prompt:

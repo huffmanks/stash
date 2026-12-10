@@ -22,6 +22,11 @@ import (
 func HandleUpdate(ctx context.Context, banner string, force bool, currentVersion string, latest string) error {
 	tap.Intro(banner)
 
+	savedConf, err := config.Load()
+	if err != nil {
+		return fmt.Errorf("loading configuration: %w", err)
+	}
+
 	if !force {
 		msg := fmt.Sprintf("Update to version: [%s]?", Style(latest, "bold", "cyan"))
 		confirmed := tap.Confirm(ctx, tap.ConfirmOptions{
@@ -44,6 +49,54 @@ func HandleUpdate(ctx context.Context, banner string, force bool, currentVersion
 			return nil
 		}
 	}
+
+	savedConf.BinaryPath = tap.Text(ctx, tap.TextOptions{
+		Message:      "Where should stash be installed?",
+		Placeholder:  "~/.local/bin/stash",
+		InitialValue: savedConf.BinaryPath,
+		Validate: func(input string) error {
+			if strings.TrimSpace(input) == "" {
+				return errors.New("Binary path is required.")
+			}
+
+			path, err := ExpandPath(input)
+			if err != nil {
+				return errors.New("Invalid binary path.")
+			}
+
+			if filepath.Base(path) != "stash" {
+				path = filepath.Join(path, "stash")
+			}
+
+			dir := filepath.Dir(path)
+
+			info, err := os.Stat(dir)
+			if err != nil && !errors.Is(err, os.ErrNotExist) {
+				return errors.New("Unable to access install directory.")
+			}
+
+			if err == nil && !info.IsDir() {
+				return errors.New("Install destination must be a directory.")
+			}
+
+			return nil
+		},
+	})
+
+	if ctx.Err() != nil {
+		return ctx.Err()
+	}
+
+	execPath, err := ExpandPath(savedConf.BinaryPath)
+	if err != nil {
+		return fmt.Errorf("resolving binary path: %w", err)
+	}
+
+	if filepath.Base(execPath) != "stash" {
+		execPath = filepath.Join(execPath, "stash")
+	}
+
+	savedConf.BinaryPath = execPath
 
 	spinner := tap.NewSpinner(tap.SpinnerOptions{
 		Delay: time.Millisecond * 100,
@@ -147,17 +200,24 @@ func HandleUpdate(ctx context.Context, banner string, force bool, currentVersion
 
 	spinner.Message("Installing binary...")
 
-	homeDir, err := os.UserHomeDir()
-	if err != nil {
-		spinner.Stop("❌ [FAILED]: determining home directory.", 2)
-		return fmt.Errorf("determining home directory: %w", err)
-	}
-
-	execPath := filepath.Join(homeDir, ".local", "bin", "stash")
+	sudoReady := false
+	installed := false
 
 	if err := os.MkdirAll(filepath.Dir(execPath), 0755); err != nil {
-		spinner.Stop("❌ [FAILED]: creating install directory.", 2)
-		return fmt.Errorf("creating install directory: %w", err)
+		if !errors.Is(err, os.ErrPermission) {
+			spinner.Stop("❌ [FAILED]: creating install directory.", 2)
+			return fmt.Errorf("creating install directory: %w", err)
+		}
+
+		if err := PromptForSudo(ctx, "❌ [ERROR]: sudo authentication failed.", true); err != nil {
+			return err
+		}
+		sudoReady = true
+
+		if err := exec.CommandContext(ctx, "sudo", "mkdir", "-p", filepath.Dir(execPath)).Run(); err != nil {
+			spinner.Stop("❌ [FAILED]: creating install directory.", 2)
+			return fmt.Errorf("creating install directory with sudo: %w", err)
+		}
 	}
 
 	if err := os.Chmod(extractedBinaryPath, 0755); err != nil {
@@ -165,12 +225,23 @@ func HandleUpdate(ctx context.Context, banner string, force bool, currentVersion
 		return fmt.Errorf("setting executable permissions: %w", err)
 	}
 
-	_ = os.Remove(execPath)
-	if err := os.Rename(extractedBinaryPath, execPath); err != nil {
-		cpCmd := exec.Command("cp", extractedBinaryPath, execPath)
-		if err := cpCmd.Run(); err != nil {
+	if !sudoReady {
+		if err := os.Rename(extractedBinaryPath, execPath); err == nil {
+			installed = true
+		} else {
+			if err := PromptForSudo(ctx, "❌ [ERROR]: sudo authentication failed.", true); err != nil {
+				return err
+			}
+			sudoReady = true
+		}
+	}
+
+	if !installed {
+		cmd := exec.CommandContext(ctx, "sudo", "mv", "-f", extractedBinaryPath, execPath)
+		output, err := cmd.CombinedOutput()
+		if err != nil {
 			spinner.Stop("❌ [FAILED]: installing binary to destination.", 2)
-			return fmt.Errorf("installing binary to destination: %w", err)
+			return fmt.Errorf("installing binary with sudo: %s: %w", strings.TrimSpace(string(output)), err)
 		}
 	}
 
@@ -199,8 +270,11 @@ func HandleUpdate(ctx context.Context, banner string, force bool, currentVersion
 			return fmt.Errorf("removing legacy binary %s: %w", legacyPath, err)
 		}
 
-		if err := PromptForSudo(ctx, "❌ [ERROR]: sudo authentication failed.", true); err != nil {
-			return err
+		if !sudoReady {
+			if err := PromptForSudo(ctx, "❌ [ERROR]: sudo authentication failed.", true); err != nil {
+				return err
+			}
+			sudoReady = true
 		}
 
 		if err := exec.CommandContext(ctx, "sudo", "rm", "-f", "--", legacyPath).Run(); err != nil {
@@ -211,9 +285,11 @@ func HandleUpdate(ctx context.Context, banner string, force bool, currentVersion
 	time.Sleep(time.Millisecond * 1000)
 	spinner.Stop("Updating...", 0)
 
-	if savedConf, err := config.Load(); err == nil {
-		savedConf.Version = latest
-		_ = savedConf.Save()
+	savedConf.Version = latest
+
+	if err := savedConf.Save(); err != nil {
+		spinner.Stop("❌ [FAILED]: saving configuration.", 2)
+		return fmt.Errorf("saving configuration: %w", err)
 	}
 
 	time.Sleep(time.Millisecond * 100)
