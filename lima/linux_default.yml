@@ -25,6 +25,10 @@ provision:
         dnf install -y -q zsh sudo
         usermod -aG wheel "{{.User}}"
       fi
+      elif command -v pacman >/dev/null 2>&1; then
+        pacman -Syu --noconfirm --noprogressbar zsh sudo
+        usermod -aG wheel "{{.User}}"
+      fi
 
       if command -v zsh >/dev/null 2>&1 && command -v limactl >/dev/null 2>&1; then
         echo "autoload -U compinit; compinit" >> "{{.Home}}/.zshrc"

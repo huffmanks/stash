@@ -61,7 +61,7 @@ vm-build target="debian" arch="arm64":
 
     case "{{target}}" in
         macos) config_file="lima/macos_15-base.yml" ;;
-        debian|fedora|oracle|ubuntu) config_file="lima/linux_{{target}}-base.yml" ;;
+        archlinux|debian|fedora|oracle|ubuntu) config_file="lima/linux_{{target}}-base.yml" ;;
         *) echo "Unsupported target: {{target}}"; exit 1 ;;
     esac
 
@@ -177,7 +177,7 @@ _build-test target arch:
 
     case "{{target}}" in
         macos) goos="darwin" ;;
-        debian|fedora|oracle|ubuntu) goos="linux" ;;
+        archlinux|debian|fedora|oracle|ubuntu) goos="linux" ;;
         *) echo "Unsupported target: {{target}}"; exit 1 ;;
     esac
 
