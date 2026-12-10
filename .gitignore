@@ -14,3 +14,4 @@ Thumbs.db
 # Build / Dependency Directories
 # ==============================
 dist/
+vendor/

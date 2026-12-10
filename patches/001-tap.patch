@@ -1,0 +1,10 @@
+--- a/vendor/github.com/yarlson/tap/internal/terminal/terminal.go
++++ b/vendor/github.com/yarlson/tap/internal/terminal/terminal.go
+@@ -124,7 +124,6 @@
+ 	go func() {
+ 		<-sigChan
+ 		fmt.Print(CursorShow, "\n")
+-		os.Exit(1)
+ 	}()
+
+ 	// Start key reading goroutine

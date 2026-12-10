@@ -4,7 +4,7 @@ set script-interpreter := ["bash", "-e", "-u", "-o", "pipefail"]
 binary_name := "stash"
 dist_path := "dist"
 dist_test_path := "dist/test"
-version := "1.4.2"
+version := "1.5.0"
 ldflags := "-s -w -X github.com/huffmanks/" + binary_name + "/internal/config.Version=" + version
 
 vm_base := binary_name + "-base-"
@@ -16,15 +16,15 @@ macos_version := "15"
 default: dev
 
 # Run locally
-dev *args:
-    go run main.go {{args}}
+dev *args: _patch-deps
+    go run -mod=vendor main.go {{args}}
 
 # Remove build artifacts
 clean:
     rm -rf {{dist_path}}
 
 # Build local release binaries
-build:
+build: (_patch-deps "true")
     goreleaser release --snapshot --clean
 
 # Create and push a version tag
@@ -33,7 +33,7 @@ tag ver=version:
     git push origin v{{ver}}
 
 # Publish GitHub release
-release:
+release: (_patch-deps "true")
     GITHUB_TOKEN=$(gh auth token) goreleaser release --clean
 
 # Build base VM
@@ -173,6 +173,8 @@ vm-clean scope="working":
 # Build test binary
 [script]
 _build-test target arch:
+    just _patch-deps true
+
     case "{{target}}" in
         macos) goos="darwin" ;;
         debian|fedora|oracle|ubuntu) goos="linux" ;;
@@ -183,7 +185,7 @@ _build-test target arch:
     mkdir -p "$mount_path"
 
     CGO_ENABLED=0 GOOS="$goos" GOARCH={{arch}} \
-        go build -ldflags="{{ldflags}}" \
+        go build -mod=vendor -ldflags="{{ldflags}}" \
         -o "$mount_path/{{binary_name}}-{{target}}-{{arch}}" main.go
 
 # Require base VM
@@ -192,3 +194,22 @@ _require-base target arch:
         echo "Base VM not found. Run: just vm-build {{target}} {{arch}}"; \
         exit 1; \
     fi
+
+# Apply dep patches
+_patch-deps force="false":
+    @if [ "{{force}}" = "true" ] || [ ! -d vendor ]; then \
+        rm -rf vendor; \
+        go mod vendor; \
+    fi
+    @for patch_file in patches/*.patch; do \
+        [ -f "$patch_file" ] || continue; \
+        if patch --dry-run --silent --forward -p1 < "$patch_file" >/dev/null 2>&1; then \
+            echo "Applying $patch_file"; \
+            patch --batch --forward -p1 < "$patch_file"; \
+        elif patch --dry-run --silent -R -p1 < "$patch_file" >/dev/null 2>&1; then \
+            echo "Already applied: $patch_file"; \
+        else \
+            echo "Failed to apply $patch_file"; \
+            exit 1; \
+        fi; \
+    done
