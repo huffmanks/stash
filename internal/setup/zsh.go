@@ -106,7 +106,7 @@ func buildZshConfigs(conf *config.Config, goos, arch string, dryRun bool, create
 			Delay: time.Millisecond * 100,
 		})
 
-		var configFiles, exportFiles, promptFiles, aliasFiles, pluginFiles []string
+		var configFiles, exportFiles, promptFiles, aliasFiles, builtinFiles, pluginFiles []string
 
 		categorize := func(dirPath string) {
 			entries, err := assets.Files.ReadDir(dirPath)
@@ -129,6 +129,8 @@ func buildZshConfigs(conf *config.Config, goos, arch string, dryRun bool, create
 					promptFiles = append(promptFiles, fullPath)
 				case strings.Contains(base, "aliases"):
 					aliasFiles = append(aliasFiles, fullPath)
+				case strings.Contains(base, "builtins"):
+					builtinFiles = append(builtinFiles, fullPath)
 				}
 			}
 		}
@@ -204,6 +206,7 @@ func buildZshConfigs(conf *config.Config, goos, arch string, dryRun bool, create
 		appendSection(fmt.Sprintf("Exports (%s:%s)", displayOS, arch), exportFiles)
 		appendSection("", promptFiles)
 		appendSection("", aliasFiles)
+		appendSection("", builtinFiles)
 
 		pluginSectionTitle := fmt.Sprintf("Plugins (%s:%s)", displayOS, arch)
 

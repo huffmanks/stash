@@ -1,2 +1,2 @@
-# ----- Aliases (Linux:Android) -----
-alias notes='cd /mnt/shared/Documents/.notes/obsidian-notes'
+# ----- Named directories (Linux:Android) -----
+hash -d notes=/mnt/shared/Documents/.notes/obsidian-notes

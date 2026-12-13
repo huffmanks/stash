@@ -4,7 +4,7 @@ set script-interpreter := ["bash", "-e", "-u", "-o", "pipefail"]
 binary_name := "stash"
 dist_path := "dist"
 dist_test_path := "dist/test"
-version := "1.5.0"
+version := "1.5.1"
 ldflags := "-s -w -X github.com/huffmanks/" + binary_name + "/internal/config.Version=" + version
 
 vm_base := binary_name + "-base-"

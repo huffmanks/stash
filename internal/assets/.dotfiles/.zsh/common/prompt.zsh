@@ -2,37 +2,44 @@
 # Prompt (common)
 # =====================================
 
-# ----- Git info -----
-get_git_info() {
-  # Check if we are in a git repo once
-  local git_root=$(git rev-parse --show-toplevel 2>/dev/null)
-  [[ -z "$git_root" ]] && return
+# ----- Prompt state (updated via hook) -----
+_PS_MIDDLE=""
+_PS_GIT=""
+_PS_GIT_ROOT=""
+_PS_LAST_PWD=""
 
-  local ref=$(git branch --show-current 2>/dev/null || git rev-parse --short HEAD 2>/dev/null)
+_update_prompt_state() {
+  local ref=""
+  local repo_path=""
 
-  # Output the formatted string: git:(branch)
-  echo "%{%F{blue}%}git:(%{%F{green}%}${ref}%{%F{blue}%})%{%f%} "
-}
-
-# ----- Middle section (host, path, git) -----
-get_middle_section() {
-  local git_root=$(git rev-parse --show-toplevel 2>/dev/null)
-
-  if [[ -n "$git_root" ]]; then
-    # Git path
-    echo "%F{magenta}%m%f %F{cyan}${git_root:t}%f"
-  else
-    # Not Git path
-    local path_out="%~"
-    echo "%F{magenta}%m%f %F{cyan}${path_out}%f"
+  # Re-check git root when directory changes, or re-read ref when inside a repo
+  if [[ "$PWD" != "$_PS_LAST_PWD" ]]; then
+    _PS_LAST_PWD="$PWD"
+    _PS_GIT_ROOT=$(git rev-parse --show-toplevel 2>/dev/null) || _PS_GIT_ROOT=""
   fi
-}
 
-# ----- Prompt -----
-# Line 1: ╭ host (magenta), path (cyan), git info (blue, visually purple), time (gray)
-# Line 2: ╰ username:# (red) or username:$ (yellow)
-PROMPT='%(!.%F{red}.%F{yellow})╭%f $(get_middle_section) $(get_git_info)%F{242}[%D{%H:%M:%S}]%f
-%(!.%F{red}.%F{yellow})╰%f %(!.%F{red}root:#.%F{yellow}%n:$)%f '
+  if [[ -n "$_PS_GIT_ROOT" ]]; then
+    repo_path="${PWD#$_PS_GIT_ROOT}"
+    repo_path="${repo_path#/}"
+
+    _PS_MIDDLE="%F{magenta}%m%f %F{cyan}${_PS_GIT_ROOT:t}${repo_path:+/$repo_path}%f"
+    ref=$(git symbolic-ref --quiet --short HEAD 2>/dev/null || git rev-parse --short HEAD 2>/dev/null) || ref=""
+    if [[ -n "$ref" ]]; then
+      _PS_GIT="%{%F{blue}%}git:(%{%F{green}%}${ref}%{%F{blue}%})%{%f%} "
+    else
+      _PS_GIT=""
+    fi
+  else
+    _PS_MIDDLE="%F{magenta}%m%f %F{cyan}%~%f"
+    _PS_GIT=""
+  fi
+
+  # ----- Prompt -----
+  # Line 1: ╭ host (magenta), path (cyan), git info (blue, visually purple), time (gray)
+  # Line 2: ╰ username:# (red) or username:$ (yellow)
+  PROMPT="%(!.%F{red}.%F{yellow})╭%f ${_PS_MIDDLE} ${_PS_GIT}%F{242}[%D{%H:%M:%S}]%f
+%(!.%F{red}╰ root:#.%F{yellow}╰ %n:$)%f "
+}
 
 # ----- Ensure blinking cursor -----
 echo -ne '\e[1 q'

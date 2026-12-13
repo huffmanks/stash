@@ -17,7 +17,8 @@ typeset -g ZSH_FZF_HISTORY_SEARCH_EVENT_NUMBERS=0
 typeset -g ZSH_FZF_HISTORY_SEARCH_FZF_ARGS='--layout=reverse --height=80% --border --no-preview'
 
 fzf_history_search() {
-  setopt extendedglob
+  setopt local_options extendedglob
+
   local FC_ARGS="-l"
   local CANDIDATE_LEADING_FIELDS=2
 
