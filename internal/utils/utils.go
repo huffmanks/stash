@@ -10,6 +10,7 @@ import (
 	"path/filepath"
 	"runtime"
 	"strings"
+	"syscall"
 	"time"
 
 	"github.com/huffmanks/stash/internal/config"
@@ -437,23 +438,32 @@ func GenerateSourceSnippet(pkgName string, pkg config.DynamicPackage, goos, pm s
 	return sb.String()
 }
 
-func FindStashBinaries() []string {
-	var found []string
+func FindStashBinaries(paths []string) []string {
+	defaultPaths := []string{
+		"/usr/local/bin/stash",
+		"/usr/bin/stash",
+		"/opt/homebrew/bin/stash",
+		"/opt/local/bin/stash",
+	}
+
+	paths = append(paths, defaultPaths...)
+
+	var binaries []string
 	seen := make(map[string]bool)
-	for _, dir := range filepath.SplitList(os.Getenv("PATH")) {
-		if dir == "" {
+
+	for _, path := range paths {
+		if path == "" || seen[path] {
 			continue
 		}
-		candidate := filepath.Join(dir, "stash")
-		if seen[candidate] {
-			continue
-		}
-		if info, err := os.Stat(candidate); err == nil && !info.IsDir() {
-			seen[candidate] = true
-			found = append(found, candidate)
+
+		seen[path] = true
+
+		if _, err := os.Lstat(path); err == nil {
+			binaries = append(binaries, path)
 		}
 	}
-	return found
+
+	return binaries
 }
 
 func SyncPackageManager(ctx context.Context, pkgManager, syncCmd, failLabel string, dryRun bool, progress *tap.Progress) error {
@@ -491,4 +501,8 @@ func ExpandPath(path string) (string, error) {
 	}
 
 	return filepath.Clean(absPath), nil
+}
+
+func isPermissionError(err error) bool {
+	return errors.Is(err, os.ErrPermission) || errors.Is(err, syscall.EPERM)
 }

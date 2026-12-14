@@ -5,11 +5,12 @@ import (
 	"errors"
 	"fmt"
 	"os"
-	"os/user"
+	"os/exec"
 	"path/filepath"
 	"strings"
 	"time"
 
+	"github.com/huffmanks/stash/internal/config"
 	"github.com/yarlson/tap"
 )
 
@@ -17,7 +18,6 @@ func HandleUninstall(ctx context.Context, banner string) error {
 	tap.Intro(banner)
 
 	noValue := "no"
-
 	confirmed := tap.Select(ctx, tap.SelectOptions[string]{
 		Message:      "Are you sure you want to uninstall?",
 		InitialValue: &noValue,
@@ -36,44 +36,33 @@ func HandleUninstall(ctx context.Context, banner string) error {
 		return nil
 	}
 
-	usr, err := user.Current()
-	homeDir := os.Getenv("HOME")
-	if err == nil {
-		homeDir = usr.HomeDir
+	homeDir, err := os.UserHomeDir()
+	if err != nil {
+		return fmt.Errorf("getting home directory: %w", err)
 	}
 
 	configDir := filepath.Join(homeDir, ".config", "stash")
-	candidatePaths := FindStashBinaries()
-
 	defaultLocalBin := filepath.Join(homeDir, ".local", "bin", "stash")
-	if len(candidatePaths) == 0 {
-		candidatePaths = append(candidatePaths, defaultLocalBin)
+
+	var binaryPath string
+
+	conf, err := config.Load()
+	if err == nil {
+		binaryPath = conf.BinaryPath
+	} else if !errors.Is(err, os.ErrNotExist) {
+		return fmt.Errorf("loading configuration: %w", err)
 	}
 
-	var targets []string
-	var formattedTargets []string
-	seen := make(map[string]struct{})
+	targets := FindStashBinaries([]string{defaultLocalBin, binaryPath})
 
-	for _, path := range candidatePaths {
-		if _, exists := seen[path]; exists {
-			continue
-		}
-		seen[path] = struct{}{}
-
-		if _, err := os.Stat(path); err == nil {
-			targets = append(targets, path)
-			formattedTargets = append(formattedTargets, Style(fmt.Sprintf("• %s", path), "cyan"))
-		}
-	}
-
-	if len(targets) == 0 {
-		tap.Outro(Style("🛑 [ABORTED]: stash binary not found.", "orange"))
-		return nil
+	formattedTargets := make([]string, len(targets))
+	for i, path := range targets {
+		formattedTargets[i] = Style(fmt.Sprintf("• %s", path), "cyan")
 	}
 
 	targetsBulletList := strings.Join(formattedTargets, "\n      ")
 	errorMsg := fmt.Sprintf("❌ %s\n   %s\n      %s\n      %s",
-		Style("[ERROR]: Failed to remove the binary.", "red"),
+		Style("[ERROR]: Failed to remove stash.", "red"),
 		Style("To finish the cleanup, you can manually remove:", "dim"),
 		targetsBulletList,
 		Style(fmt.Sprintf("• %s", configDir), "cyan"),
@@ -84,21 +73,24 @@ func HandleUninstall(ctx context.Context, banner string) error {
 			return ctx.Err()
 		}
 
-		if err := os.Remove(path); err != nil {
-			if errors.Is(err, os.ErrNotExist) {
-				continue
+		err := os.Remove(path)
+		if isPermissionError(err) {
+			if err := PromptForSudo(ctx, errorMsg, true); err != nil {
+				return err
 			}
 
-			if errors.Is(err, os.ErrPermission) {
-				command := []string{"rm", "-f", "--", path}
-				if err := PromptForSudo(ctx, errorMsg, false, command...); err != nil {
-					return err
-				}
-				continue
+			output, err := exec.CommandContext(ctx, "sudo", "rm", "-f", "--", path).CombinedOutput()
+			if err != nil {
+				return fmt.Errorf("removing binary with sudo %s: %s: %w", path, strings.TrimSpace(string(output)), err)
 			}
-
-			tap.Message(errorMsg)
+		} else if err != nil && !errors.Is(err, os.ErrNotExist) {
 			return fmt.Errorf("removing binary %s: %w", path, err)
+		}
+
+		if _, err := os.Lstat(path); err == nil {
+			return fmt.Errorf("binary still exists after removal: %s", path)
+		} else if !errors.Is(err, os.ErrNotExist) {
+			return fmt.Errorf("verifying binary removal %s: %w", path, err)
 		}
 	}
 
@@ -107,11 +99,32 @@ func HandleUninstall(ctx context.Context, banner string) error {
 	}
 
 	var configRemoved bool
-	if _, err := os.Stat(configDir); err == nil {
-		if err := os.RemoveAll(configDir); err != nil {
+
+	if _, err := os.Lstat(configDir); err == nil {
+		err := os.RemoveAll(configDir)
+
+		if isPermissionError(err) {
+			if err := PromptForSudo(ctx, errorMsg, true); err != nil {
+				return err
+			}
+
+			output, err := exec.CommandContext(ctx, "sudo", "rm", "-rf", "--", configDir).CombinedOutput()
+			if err != nil {
+				return fmt.Errorf("removing configuration with sudo: %s: %w", strings.TrimSpace(string(output)), err)
+			}
+		} else if err != nil {
 			return fmt.Errorf("removing configuration directory %s: %w", configDir, err)
 		}
+
+		if _, err := os.Lstat(configDir); err == nil {
+			return fmt.Errorf("configuration directory still exists after removal: %s", configDir)
+		} else if !errors.Is(err, os.ErrNotExist) {
+			return fmt.Errorf("verifying configuration removal %s: %w", configDir, err)
+		}
+
 		configRemoved = true
+	} else if !errors.Is(err, os.ErrNotExist) {
+		return fmt.Errorf("checking configuration directory: %w", err)
 	}
 
 	spinner := tap.NewSpinner(tap.SpinnerOptions{
@@ -120,22 +133,29 @@ func HandleUninstall(ctx context.Context, banner string) error {
 
 	spinner.Start("Uninstalling stash...")
 	time.Sleep(time.Millisecond * 1000)
-
 	spinner.Stop("Uninstalling stash...", 0)
 	time.Sleep(time.Millisecond * 100)
 
-	summaryBinary := fmt.Sprintf("%s\n      %s", Style("Removed binary location(s):", "bold"), targetsBulletList)
-	tap.Message(summaryBinary)
-
-	if configRemoved {
-		summaryConfig := fmt.Sprintf("%s\n      %s",
-			Style("Removed configuration directory:", "bold"),
-			Style(fmt.Sprintf("• %s", configDir), "cyan"),
-		)
-		tap.Message(summaryConfig)
+	if len(targets) > 0 {
+		tap.Message(fmt.Sprintf("%s\n      %s",
+			Style("Removed binary location(s):", "bold"),
+			targetsBulletList,
+		))
 	}
 
-	tap.Outro("✅ [UNINSTALLED]: stash has been removed successfully.")
+	if configRemoved {
+		tap.Message(fmt.Sprintf("%s\n      %s",
+			Style("Removed configuration directory:", "bold"),
+			Style(fmt.Sprintf("• %s", configDir), "cyan"),
+		))
+	}
+
+	if len(targets) > 0 || configRemoved {
+		tap.Outro("✅ [UNINSTALLED]: stash has been removed successfully.")
+	} else {
+		tap.Outro("⚠️  [WARNING]: no stash installation was found.")
+	}
+
 	time.Sleep(time.Millisecond * 100)
 
 	return nil

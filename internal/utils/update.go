@@ -27,6 +27,8 @@ func HandleUpdate(ctx context.Context, banner string, force bool, currentVersion
 		return fmt.Errorf("loading configuration: %w", err)
 	}
 
+	oldBinaryPath := savedConf.BinaryPath
+
 	if !force {
 		msg := fmt.Sprintf("Update to version: [%s]?", Style(latest, "bold", "cyan"))
 		confirmed := tap.Confirm(ctx, tap.ConfirmOptions{
@@ -96,13 +98,12 @@ func HandleUpdate(ctx context.Context, banner string, force bool, currentVersion
 		execPath = filepath.Join(execPath, "stash")
 	}
 
-	savedConf.BinaryPath = execPath
+	execPath, err = filepath.Abs(execPath)
+	if err != nil {
+		return fmt.Errorf("resolving absolute binary path: %w", err)
+	}
 
-	spinner := tap.NewSpinner(tap.SpinnerOptions{
-		Delay: time.Millisecond * 100,
-	})
-	spinner.Start("Updating...")
-	time.Sleep(time.Millisecond * 100)
+	savedConf.BinaryPath = execPath
 
 	versionClean := strings.TrimPrefix(latest, "v")
 	binaryName := fmt.Sprintf("stash_%s_%s_%s", versionClean, runtime.GOOS, runtime.GOARCH)
@@ -110,32 +111,27 @@ func HandleUpdate(ctx context.Context, banner string, force bool, currentVersion
 
 	tmpDir, err := os.MkdirTemp("", "stash-update-*")
 	if err != nil {
-		spinner.Stop("❌ [FAILED]: creating temporary directory.", 2)
 		return fmt.Errorf("creating temporary directory: %w", err)
 	}
 	defer os.RemoveAll(tmpDir)
 
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, downloadURL, nil)
 	if err != nil {
-		spinner.Stop("❌ [FAILED]: creating download request.", 2)
 		return fmt.Errorf("creating download request: %w", err)
 	}
 
 	resp, err := http.DefaultClient.Do(req)
 	if err != nil {
-		spinner.Stop(fmt.Sprintf("❌ [FAILED]: downloading release from %s", downloadURL), 2)
 		return fmt.Errorf("downloading release: %w", err)
 	}
 
 	defer resp.Body.Close()
 	if resp.StatusCode != http.StatusOK {
-		spinner.Stop(fmt.Sprintf("❌ [FAILED]: downloading release from %s", downloadURL), 2)
 		return fmt.Errorf("download returned HTTP status %s", resp.Status)
 	}
 
 	gzr, err := gzip.NewReader(resp.Body)
 	if err != nil {
-		spinner.Stop("❌ [FAILED]: reading gzip stream.", 2)
 		return fmt.Errorf("reading gzip stream: %w", err)
 	}
 	defer gzr.Close()
@@ -149,7 +145,6 @@ func HandleUpdate(ctx context.Context, banner string, force bool, currentVersion
 			break
 		}
 		if err != nil {
-			spinner.Stop("❌ [FAILED]: reading archive.", 2)
 			return fmt.Errorf("reading archive: %w", err)
 		}
 
@@ -157,33 +152,27 @@ func HandleUpdate(ctx context.Context, banner string, force bool, currentVersion
 
 		rel, err := filepath.Rel(tmpDir, target)
 		if err != nil || rel == ".." || strings.HasPrefix(rel, ".."+string(filepath.Separator)) {
-			spinner.Stop("❌ [FAILED]: invalid archive path.", 2)
 			return fmt.Errorf("invalid archive path: %s", header.Name)
 		}
 
 		switch header.Typeflag {
 		case tar.TypeDir:
 			if err := os.MkdirAll(target, 0755); err != nil {
-				spinner.Stop("❌ [FAILED]: creating directory structure.", 2)
 				return fmt.Errorf("creating directory structure: %w", err)
 			}
 		case tar.TypeReg:
 			if err := os.MkdirAll(filepath.Dir(target), 0755); err != nil {
-				spinner.Stop("❌ [FAILED]: creating parent directory.", 2)
 				return fmt.Errorf("creating parent directory: %w", err)
 			}
 			f, err := os.OpenFile(target, os.O_CREATE|os.O_RDWR, os.FileMode(header.Mode))
 			if err != nil {
-				spinner.Stop("❌ [FAILED]: extracting file.", 2)
 				return fmt.Errorf("extracting file: %w", err)
 			}
 			if _, err := io.Copy(f, tr); err != nil {
 				f.Close()
-				spinner.Stop("❌ [FAILED]: writing extracted file.", 2)
 				return fmt.Errorf("writing extracted file: %w", err)
 			}
 			if err := f.Close(); err != nil {
-				spinner.Stop("❌ [FAILED]: closing extracted file.", 2)
 				return fmt.Errorf("closing extracted file: %w", err)
 			}
 
@@ -194,101 +183,130 @@ func HandleUpdate(ctx context.Context, banner string, force bool, currentVersion
 	}
 
 	if extractedBinaryPath == "" {
-		spinner.Stop("❌ [FAILED]: 'stash' binary not found in archive.", 2)
 		return fmt.Errorf("'stash' binary not found in archive")
 	}
 
-	spinner.Message("Installing binary...")
-
 	sudoReady := false
-	installed := false
 
-	if err := os.MkdirAll(filepath.Dir(execPath), 0755); err != nil {
-		if !errors.Is(err, os.ErrPermission) {
-			spinner.Stop("❌ [FAILED]: creating install directory.", 2)
+	installDir := filepath.Dir(execPath)
+
+	if err := os.MkdirAll(installDir, 0755); err != nil {
+		if !isPermissionError(err) {
 			return fmt.Errorf("creating install directory: %w", err)
 		}
 
 		if err := PromptForSudo(ctx, "❌ [ERROR]: sudo authentication failed.", true); err != nil {
 			return err
 		}
-		sudoReady = true
 
-		if err := exec.CommandContext(ctx, "sudo", "mkdir", "-p", filepath.Dir(execPath)).Run(); err != nil {
-			spinner.Stop("❌ [FAILED]: creating install directory.", 2)
+		if err := exec.CommandContext(ctx, "sudo", "mkdir", "-p", installDir).Run(); err != nil {
 			return fmt.Errorf("creating install directory with sudo: %w", err)
 		}
+
+		sudoReady = true
 	}
 
-	if err := os.Chmod(extractedBinaryPath, 0755); err != nil {
-		spinner.Stop("❌ [FAILED]: setting executable permissions.", 2)
-		return fmt.Errorf("setting executable permissions: %w", err)
-	}
+	installed := false
 
 	if !sudoReady {
-		if err := os.Rename(extractedBinaryPath, execPath); err == nil {
-			installed = true
-		} else {
-			if err := PromptForSudo(ctx, "❌ [ERROR]: sudo authentication failed.", true); err != nil {
-				return err
+		tmpFile, err := os.CreateTemp(installDir, ".stash-update-*")
+		if err == nil {
+			tmpPath := tmpFile.Name()
+			defer os.Remove(tmpPath)
+
+			source, err := os.Open(extractedBinaryPath)
+			if err != nil {
+				tmpFile.Close()
+				return fmt.Errorf("opening extracted binary: %w", err)
 			}
-			sudoReady = true
+
+			_, copyErr := io.Copy(tmpFile, source)
+			source.Close()
+
+			if copyErr != nil {
+				tmpFile.Close()
+				return fmt.Errorf("copying extracted binary: %w", copyErr)
+			}
+
+			if err := tmpFile.Close(); err != nil {
+				return fmt.Errorf("closing temporary binary: %w", err)
+			}
+
+			if err := os.Chmod(tmpPath, 0755); err != nil {
+				return fmt.Errorf("setting executable permissions: %w", err)
+			}
+
+			if err := os.Rename(tmpPath, execPath); err == nil {
+				installed = true
+			} else if !isPermissionError(err) {
+				return fmt.Errorf("installing binary: %w", err)
+			}
+		} else if !isPermissionError(err) {
+			return fmt.Errorf("creating temporary binary: %w", err)
 		}
 	}
 
 	if !installed {
-		cmd := exec.CommandContext(ctx, "sudo", "mv", "-f", extractedBinaryPath, execPath)
-		output, err := cmd.CombinedOutput()
-		if err != nil {
-			spinner.Stop("❌ [FAILED]: installing binary to destination.", 2)
-			return fmt.Errorf("installing binary with sudo: %s: %w", strings.TrimSpace(string(output)), err)
-		}
-	}
-
-	var legacyPaths []string
-	for _, p := range FindStashBinaries() {
-		if p != execPath {
-			legacyPaths = append(legacyPaths, p)
-		}
-	}
-
-	if ctx.Err() != nil {
-		return ctx.Err()
-	}
-
-	for _, legacyPath := range legacyPaths {
-		if ctx.Err() != nil {
-			return ctx.Err()
-		}
-
-		err := os.Remove(legacyPath)
-		if err == nil || errors.Is(err, os.ErrNotExist) {
-			continue
-		}
-
-		if !errors.Is(err, os.ErrPermission) {
-			return fmt.Errorf("removing legacy binary %s: %w", legacyPath, err)
-		}
-
 		if !sudoReady {
 			if err := PromptForSudo(ctx, "❌ [ERROR]: sudo authentication failed.", true); err != nil {
 				return err
 			}
-			sudoReady = true
 		}
 
-		if err := exec.CommandContext(ctx, "sudo", "rm", "-f", "--", legacyPath).Run(); err != nil {
-			return fmt.Errorf("removing legacy binary with sudo %s: %w", legacyPath, err)
+		output, err := exec.CommandContext(ctx, "sudo", "install", "-m", "0755", extractedBinaryPath, execPath).CombinedOutput()
+		if err != nil {
+			return fmt.Errorf("installing binary with sudo: %s: %w", strings.TrimSpace(string(output)), err)
 		}
 	}
 
-	time.Sleep(time.Millisecond * 1000)
-	spinner.Stop("Updating...", 0)
+	homeDir, err := os.UserHomeDir()
+	if err != nil {
+		return fmt.Errorf("getting home directory: %w", err)
+	}
+
+	oldBinaryPath, err = ExpandPath(oldBinaryPath)
+	if err != nil {
+		return fmt.Errorf("resolving previous binary path: %w", err)
+	}
+
+	defaultLocalBin := filepath.Join(homeDir, ".local", "bin", "stash")
+	legacyPaths := FindStashBinaries([]string{defaultLocalBin, oldBinaryPath})
+
+	for _, path := range legacyPaths {
+		if path == execPath {
+			continue
+		}
+
+		if ctx.Err() != nil {
+			return ctx.Err()
+		}
+
+		err := os.Remove(path)
+		if errors.Is(err, os.ErrPermission) {
+			if !sudoReady {
+				if err := PromptForSudo(ctx, "❌ [ERROR]: sudo authentication failed.", true); err != nil {
+					return err
+				}
+				sudoReady = true
+			}
+
+			if err := exec.CommandContext(ctx, "sudo", "rm", "-f", "--", path).Run(); err != nil {
+				return fmt.Errorf("removing legacy binary with sudo %s: %w", path, err)
+			}
+		} else if err != nil && !errors.Is(err, os.ErrNotExist) {
+			return fmt.Errorf("removing legacy binary %s: %w", path, err)
+		}
+
+		if _, err := os.Lstat(path); err == nil {
+			return fmt.Errorf("legacy binary still exists after removal: %s", path)
+		} else if !errors.Is(err, os.ErrNotExist) {
+			return fmt.Errorf("verifying legacy binary removal %s: %w", path, err)
+		}
+	}
 
 	savedConf.Version = latest
 
 	if err := savedConf.Save(); err != nil {
-		spinner.Stop("❌ [FAILED]: saving configuration.", 2)
 		return fmt.Errorf("saving configuration: %w", err)
 	}
 
