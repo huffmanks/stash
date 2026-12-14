@@ -51,6 +51,11 @@ nuke-cache() {
 dr() {
     local selected
 
+    if ! type docker &>/dev/null || ! docker info &>/dev/null; then
+        echo "Docker not running, exiting..."
+        return 1
+    fi
+
     case "$1" in
         (image|images)
             selected=$(docker image ls --format '{{.Repository}}:{{.Tag}}\t{{.ID}}' | fzf --ansi) || return
