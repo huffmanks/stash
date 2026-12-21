@@ -2,6 +2,8 @@
 # Config (common)
 # =====================================
 
+typeset -U path PATH
+
 export TZ="America/New_York"
 export PATH="$HOME/.local/bin:$PATH"
 
