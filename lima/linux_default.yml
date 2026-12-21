@@ -30,6 +30,15 @@ provision:
         usermod -aG wheel "{{.User}}"
       fi
 
+      if [ -d /etc/sudoers.d ]; then
+        cat <<'EOF' > /etc/sudoers.d/99-require-password.tmp
+      {{.User}} ALL=(ALL:ALL) ALL
+      EOF
+        chmod 0440 /etc/sudoers.d/99-require-password.tmp
+        visudo -c -f /etc/sudoers.d/99-require-password.tmp
+        mv /etc/sudoers.d/99-require-password.tmp /etc/sudoers.d/99-require-password
+      fi
+
       if command -v zsh >/dev/null 2>&1 && command -v limactl >/dev/null 2>&1; then
         echo "autoload -U compinit; compinit" >> "{{.Home}}/.zshrc"
         zsh -c 'limactl completion zsh > "${fpath[1]}/_limactl"'

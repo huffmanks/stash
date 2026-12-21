@@ -72,6 +72,23 @@ func ExecuteSetup(ctx context.Context, conf *config.Config, dryRun bool) error {
 
 		pkgCount := len(conf.SelectedPkgs) + extraPkgs
 
+		if conf.Operation == "install" {
+			switch conf.PackageManager {
+			case "macports":
+				if err := utils.SyncPackageManager(ctx, conf.PackageManager, "sudo port sync", "macports sync", dryRun, nil); err != nil {
+					return err
+				}
+			case "apt":
+				if err := utils.SyncPackageManager(ctx, conf.PackageManager, "sudo DEBIAN_FRONTEND=noninteractive apt-get -qq update", "apt update", dryRun, nil); err != nil {
+					return err
+				}
+			case "pacman":
+				if err := utils.SyncPackageManager(ctx, conf.PackageManager, "sudo pacman -Syu --noconfirm", "pacman update", dryRun, nil); err != nil {
+					return err
+				}
+			}
+		}
+
 		progress := tap.NewProgress(tap.ProgressOptions{
 			Max:   pkgCount,
 			Style: "heavy",

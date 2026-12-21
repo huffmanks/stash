@@ -20,21 +20,6 @@ import (
 
 func installSystemPkgs(ctx context.Context, conf *config.Config, dryRun bool, progress *tap.Progress, installedPkgs, updatedPkgs, skippedPkgs, failedPkgs *[]string) error {
 
-	switch conf.PackageManager {
-	case "macports":
-		if err := utils.SyncPackageManager(ctx, conf.PackageManager, "sudo port sync", "macports sync", dryRun, progress); err != nil {
-			return err
-		}
-	case "apt":
-		if err := utils.SyncPackageManager(ctx, conf.PackageManager, "sudo DEBIAN_FRONTEND=noninteractive apt-get -qq update", "apt update", dryRun, progress); err != nil {
-			return err
-		}
-	case "pacman":
-		if err := utils.SyncPackageManager(ctx, conf.PackageManager, "sudo pacman -Syu --noconfirm", "pacman update", dryRun, progress); err != nil {
-			return err
-		}
-	}
-
 	for _, pkg := range conf.SelectedPkgs {
 		if err := ctx.Err(); err != nil {
 			return err

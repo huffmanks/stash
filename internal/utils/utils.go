@@ -38,10 +38,10 @@ func DetectPackageManager() string {
 
 func RunCmd(ctx context.Context, shellCmd string, dryRun bool, progress *tap.Progress) error {
 	if dryRun {
-		msg := fmt.Sprintf(Style("___ [DRY_RUN]: Would execute: %s ___", "orange"), shellCmd)
-		progress.Message(msg)
+		if progress != nil {
+			progress.Message(fmt.Sprintf(Style("___ [DRY_RUN]: Would execute: %s ___", "orange"), shellCmd))
+		}
 		time.Sleep(time.Millisecond * 100)
-
 		return nil
 	}
 
@@ -51,8 +51,9 @@ func RunCmd(ctx context.Context, shellCmd string, dryRun bool, progress *tap.Pro
 		}
 	}
 
-	executingMsg := fmt.Sprintf("🪓 [EXECUTING]: %s", shellCmd)
-	progress.Message(executingMsg)
+	if progress != nil {
+		progress.Message(fmt.Sprintf("🪓 [EXECUTING]: %s", shellCmd))
+	}
 	time.Sleep(time.Millisecond * 100)
 
 	cmdCtx, cancel := context.WithTimeout(ctx, 120*time.Second)
@@ -65,9 +66,10 @@ func RunCmd(ctx context.Context, shellCmd string, dryRun bool, progress *tap.Pro
 
 	if errors.Is(cmdCtx.Err(), context.DeadlineExceeded) {
 		msg := fmt.Sprintf("❌ [ERROR]: %s took too long and timed out after 120s", shellCmd)
-		progress.Message(msg)
+		if progress != nil {
+			progress.Message(msg)
+		}
 		time.Sleep(time.Millisecond * 100)
-
 		return fmt.Errorf("%s", msg)
 	}
 
@@ -88,9 +90,10 @@ func RunCmd(ctx context.Context, shellCmd string, dryRun bool, progress *tap.Pro
 			shortErr = "‼️ [EMPTY]: No output returned from command"
 		}
 
-		progress.Message(fmt.Sprintf("❌ [ERROR]: %s\n%s", shellCmd, shortErr))
+		if progress != nil {
+			progress.Message(fmt.Sprintf("❌ [ERROR]: %s\n%s", shellCmd, shortErr))
+		}
 		time.Sleep(time.Millisecond * 100)
-
 		return err
 	}
 
@@ -476,8 +479,10 @@ func SyncPackageManager(ctx context.Context, pkgManager, syncCmd, failLabel stri
 	}
 
 	if err := RunCmd(ctx, syncCmd, dryRun, progress); err != nil {
-		progress.Message(fmt.Sprintf("❌ [ERROR]: %s failed: %v", failLabel, err))
-		time.Sleep(time.Millisecond * 300)
+		if progress != nil {
+			progress.Message(fmt.Sprintf("❌ [ERROR]: %s failed: %v", failLabel, err))
+		}
+		return err
 	}
 
 	return nil
