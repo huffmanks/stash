@@ -52,15 +52,15 @@ func HandleUpdate(ctx context.Context, banner string, force bool, currentVersion
 		}
 	}
 
-	savedConf.BinaryPath = tap.Text(ctx, tap.TextOptions{
-		Message:      "Where should stash be installed?",
-		Placeholder:  "~/.local/bin/stash",
-		InitialValue: savedConf.BinaryPath,
-		Validate: func(input string) error {
-			if strings.TrimSpace(input) == "" {
-				return errors.New("Binary path is required.")
-			}
+	defaultPath := savedConf.BinaryPath
+	if defaultPath == "" {
+		defaultPath = "~/.local/bin/stash"
+	}
 
+	binaryPath := tap.Text(ctx, tap.TextOptions{
+		Message:     "Where should stash be installed?",
+		Placeholder: defaultPath,
+		Validate: func(input string) error {
 			path, err := ExpandPath(input)
 			if err != nil {
 				return errors.New("Invalid binary path.")
@@ -87,6 +87,11 @@ func HandleUpdate(ctx context.Context, banner string, force bool, currentVersion
 
 	if ctx.Err() != nil {
 		return ctx.Err()
+	}
+
+	savedConf.BinaryPath = strings.TrimSpace(binaryPath)
+	if savedConf.BinaryPath == "" {
+		savedConf.BinaryPath = defaultPath
 	}
 
 	execPath, err := ExpandPath(savedConf.BinaryPath)

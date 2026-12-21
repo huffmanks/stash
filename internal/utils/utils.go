@@ -286,15 +286,19 @@ func PromptForSudo(ctx context.Context, errorMsg string, skipCmd bool, command .
 		password := tap.Password(promptCtx, tap.PasswordOptions{
 			Message: "Enter sudo password:",
 		})
+		promptErr := promptCtx.Err()
 		cancel()
 
+		if ctx.Err() != nil {
+			return ctx.Err()
+		}
+
+		if errors.Is(promptErr, context.DeadlineExceeded) {
+			return fmt.Errorf("sudo password prompt timed out")
+		}
+
 		if password == "" {
-			if i < maxRetries-1 {
-				tap.Message(Style("⚠️  [WARNING]: Password cannot be empty.", "orange"))
-				continue
-			}
-			tap.Outro(errorMsg)
-			return fmt.Errorf("sudo authentication failed: password was empty")
+			return context.Canceled
 		}
 
 		cmdToRun := targetCmd
@@ -482,6 +486,7 @@ func SyncPackageManager(ctx context.Context, pkgManager, syncCmd, failLabel stri
 		if progress != nil {
 			progress.Message(fmt.Sprintf("❌ [ERROR]: %s failed: %v", failLabel, err))
 		}
+		time.Sleep(time.Millisecond * 100)
 		return err
 	}
 

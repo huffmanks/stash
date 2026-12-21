@@ -4,7 +4,7 @@ set script-interpreter := ["bash", "-e", "-u", "-o", "pipefail"]
 binary_name := "stash"
 dist_path := "dist"
 dist_test_path := "dist/test"
-version := "1.5.2"
+version := "1.5.3"
 ldflags := "-s -w -X github.com/huffmanks/" + binary_name + "/internal/config.Version=" + version
 
 vm_base := binary_name + "-base-"
@@ -173,7 +173,7 @@ vm-clean scope="working":
 # Build test binary
 [script]
 _build-test target arch:
-    just _patch-deps true
+    just _patch-deps
 
     case "{{target}}" in
         macos) goos="darwin" ;;
